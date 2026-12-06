@@ -5,9 +5,9 @@ date: 2026-12-06
 session: 02
 topic: v04-line-registration
 system: claude-code
-status: draft
+status: blocked
 linked: [2026-12-06-day1-foundation]
-impl-ref: git:pending
+impl-ref: git:3cb5911..0fe5d1c
 ---
 
 # Spec v0.4: LINE-only login, self-registration, named signers, watchers
@@ -52,23 +52,28 @@ Spec: `docs/specs/photorpt-spec-v0.4.md` (supersedes v0.3). Contract: `docs/cont
 
 ## Implementation
 
-- T6 (back): Google OAuth + invites removed; USERS v0.4; status NEW; `companyList`, `userRegister`, `bootstrapAdmin`; COMPANIES seed; phone normalized 0XXXXXXXXX. qa PASS (verify_backend ~160 checks). Commit: `git:pending`
-- T7 (front): Login LINE-only; Register / Waiting / Not-approved views; routing by me().status; Invalid inline (ClientRpc). qa PASS (verify_client 107/107). Commit: `git:pending`
-- T8 (qa): verify_backend (~160), verify_client (107), verify_day1 (live, LINE-only) + device checklist rewritten for REV 04; PASS T6 + T7. LOW: server Invalid shows a generic field message. Commit: `git:pending`
+- T6 (back): Google OAuth + invites removed; USERS v0.4; status NEW; `companyList`, `userRegister`, `bootstrapAdmin`; COMPANIES seed; phone normalized 0XXXXXXXXX. qa PASS (verify_backend ~160 checks). Commit: `git:56d5b9e`
+- T7 (front): Login LINE-only; Register / Waiting / Not-approved views; routing by me().status; Invalid inline (ClientRpc). qa PASS (verify_client 107/107). Commit: `git:41facff`
+- T8 (qa): verify_backend (~160), verify_client (107), verify_day1 (live, LINE-only) + device checklist rewritten for REV 04; PASS T6 + T7. LOW: server Invalid shows a generic field message. Commit: `git:4301258`
+- Docs (main): spec v0.4, contract REV 04, CLAUDE/RULE/HANDOFF/OPEN_QUESTIONS. Commit: `git:3cb5911`. `.gitignore` `__pycache__/`: `git:0fe5d1c`
+- T9 (main): clasp push (15 files) → `clasp deploy --deploymentId <pinned>` → **@3** "v0.4 LINE-only 0fe5d1c"; still one pinned deployment (EXEC_URL unchanged)
 
 ---
 
 ## Result
 
 > [!check] Result
-> In progress.
+> - Code: v0.4 Day 1 rework complete, qa PASS offline (backend ~160, client 107), deployed @3.
+> - Live: **BLOCKED** — `?page=ping` → HTTP 403 (runSetup / owner authorization not done yet).
+> - tp LINE setup progress (one step at a time): ✅ provider `PhotoRpt` · ✅ OA `5tp.photo-rpt` created · ✅ Messaging API enabled under provider PhotoRpt · ✅ webhook left off/blank · ✅ long-lived channel access token issued (kept by tp) · ⏸ stopped at step 7: create the LINE Login channel.
+> - Git commits by the `git` teammate 3cb5911/56d5b9e/41facff/4301258 carry a Haiku 5.5 Co-Authored-By trailer (its own session attribution); left as is, no rewrite. 0fe5d1c onward uses Opus 5.5.
 
 ---
 
 ## Next Steps
 
-- [ ] T7 qa PASS → main push + deploy pinned (T9) → ping
-- [ ] tp LINE setup (one step at a time) → Script Properties → runSetup → register → bootstrapAdmin → add one vendor COMPANIES row by hand (admin screen comes Mon 7)
+- [ ] tp resumes LINE setup at step 7: LINE Login channel (Web app) → Callback URL = EXEC_URL → Linked OA = 5tp.photo-rpt → Published
+- [ ] Script Properties → runSetup in editor → ping ok → qa verify_day1.py live → register in app → bootstrapAdmin → add one vendor COMPANIES row by hand → device checklist
 - [ ] Plan v0.4 for Mon 7 → Fri 11 (invites void; add approval screen, companies, watchers, signer picking, email)
 - [ ] qa LOWs (deferred): cache `companyName_` lookups; Setup seed uses bare setValues (re-seed risk only with blank rows); live check that `'`-guarded text shows no literal apostrophe (checklist V2/V3)
 
@@ -76,6 +81,7 @@ Spec: `docs/specs/photorpt-spec-v0.4.md` (supersedes v0.3). Contract: `docs/cont
 
 ## Lessons Learned
 
+- #process — the `git` teammate signs commits with its own session's attribution; give it the exact Co-Authored-By line in the spawn prompt *and* confirm on its first report.
 - #process — when tp asks for "ทีละขั้น", send exactly one action per message, not a numbered batch.
 - #design — check what a platform step requires (e.g. consent publishing → domain) before committing a design to it; LINE Login covers every device without GCP.
 
@@ -86,3 +92,4 @@ Spec: `docs/specs/photorpt-spec-v0.4.md` (supersedes v0.3). Contract: `docs/cont
 | Date | Change |
 |------|--------|
 | 2026-12-06 | Initial (session 02) |
+| 2026-12-06 | Session 02 close: T6–T8 PASS, deployed @3, LINE setup paused at step 7 |

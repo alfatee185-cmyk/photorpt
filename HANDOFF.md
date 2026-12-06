@@ -4,16 +4,16 @@ Items are removed once resolved (history lives in `docs/working-logs/`). Current
 
 ## Needs Implementation — team (spec v0.4 rework, tasks T6–T9)
 
-- [ ] T6 back / T7 front / T8 qa per `tasks.md`, contract REV 04; then main pushes + deploys pinned (T9)
+- [ ] Plan v0.4 (Mon 7 → Fri 11): invites void; add admin approval screen, companies, watchers, signer picking (D29), email notifications + quota guard (D31). Main writes it before Mon 7 work starts.
 
 ## Needs Implementation — tp (blocks everything live; NO GCP since v0.4)
 
-- [ ] **Setup, one step at a time with main:**
-  1. LINE Developers: provider "PhotoRpt" → Messaging API channel (new OA) → long-lived channel access token
-  2. LINE Login channel under the same provider: Callback URL = EXEC_URL, Linked OA, **Published**
+- [ ] **Setup, one step at a time with main** (code v0.4 already deployed @3). Done 6 Dec: provider `PhotoRpt`, OA `5tp.photo-rpt`, Messaging API enabled, webhook off, long-lived token issued (kept by tp). **Resume at:**
+  2. LINE Login channel under provider PhotoRpt (Region Thailand, name `PhotoRpt Login`, App type Web app) → Callback URL = EXEC_URL → Linked OA `5tp.photo-rpt` → **Published**
   3. Apps Script → Script Properties: `EXEC_URL, ADMIN_EMAILS, LINE_LOGIN_CHANNEL_ID/SECRET, LINE_MSG_TOKEN, SESSION_HMAC_SECRET` (+ optional `TELEGRAM_BOT_TOKEN, TELEGRAM_ADMIN_CHAT_ID`)
   4. After T9 deploy: run `runSetup` in the editor → accept all scopes → log says "spreadsheet created PhotoRpt-DB"
   5. Open the app, log in with LINE, register (email = one listed in ADMIN_EMAILS) → run `bootstrapAdmin()` in the editor
+  6. Add one vendor company row in COMPANIES by hand (party VENDOR, status ACTIVE) until the admin screen exists
 - [ ] Give the Drive handoff folder ID for `done` (`drive_handoff_folder` is `none`)
 - GCP project "PhotoRpt" was created in session 02 before the redesign; it is unused now (tp may delete it).
 
@@ -32,6 +32,8 @@ Items are removed once resolved (history lives in `docs/working-logs/`). Current
 - [ ] Q1–Q4 (OPEN_QUESTIONS): RFI sample, owner account D17, logos/project/contract no., pilot participants
 
 ## Deferred (not acted on)
+
+- qa LOWs (session 02): cache `companyName_` lookups in `me()`; Setup COMPANIES seed uses bare setValues (re-seed only if the tab holds blank rows); server `Invalid` shows a generic field message; live check that `'`-guarded text shows no literal apostrophe (checklist V2/V3)
 
 - Update `~/Downloads/gas-standard.md` with the 5 SiteLog resolutions (gas-spec v0.2 §8). Outside this project.
 - Day 2 (Mon 7) scope per plan v0.3 starts only after the Day 1 gate passes. Plan v0.3 Mon 7 items "invites (link + QR)" are void (D27); add: admin approval screen, companies, watchers; Tue/Wed: signer picking (D29), email notifications (D31). Plan v0.4 to be written by main before Mon 7.

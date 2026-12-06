@@ -15,7 +15,7 @@ Read `RULE.md` first, every session.
 | Questions waiting on tp | `docs/OPEN_QUESTIONS.md` |
 | Session history | `docs/working-logs/index.md` |
 | Session-start contract | `RULE.md` |
-| GAS source (clasp rootDir) | `src/` (not yet created) |
+| GAS source (clasp rootDir) | `src/` |
 
 ## Hard rules (project)
 
@@ -61,10 +61,11 @@ extra_steps:          node --check on src/*.gs before commit
 
 _Overwritten in place at each `done`._
 
-- **Date:** 2026-12-06 (Day 1, Sun 6), session 01
-- **Phase:** Day 1 code complete; live **blocked** on tp's manual setup (runSetup/owner authorization not done; `/exec` returns 403).
-- **Apps Script:** project "PhotoRpt" (tp's account, D17 pilot). One pinned deployment, now at **@2** ("Day1 e17cf85"). ID/URL only in `.env`. `.clasp.json` has no projectId yet, so `clasp logs` doesn't work.
-- **Code:** 15 files in `src/`: Main/Api/Auth/Notify/Setup/SheetConfig/Config/Utils/EventLog .gs + App/Css/ClientRpc/ClientApp/ClientSpikes .html. LINE + Google OAuth, sessions, guard_, Telegram admin notice, spikes S1/S7.
-- **Tests:** `node tools/es5check.js`, `node tests/verify_backend.js` (30/30), `tests/verify_client.py` (49/49), `tests/verify_day1.py` (live; not run yet).
-- **Contracts:** `docs/contracts/day1-interface.md` REV 03.
+- **Date:** 2026-12-06 (Day 1, Sun 6), session 02
+- **Phase:** Spec **v0.4** (LINE-only login + registration + ADMIN approval, named signers, watchers, LINE+email notify; D25–D33). Day 1 code reworked to contract REV 04, qa PASS offline. Live **blocked**: tp's LINE setup paused at step 7 (LINE Login channel); runSetup not run → `/exec` 403.
+- **Apps Script:** project "PhotoRpt" (tp's account, D17 pilot). One pinned deployment, now at **@3** ("v0.4 LINE-only 0fe5d1c"). ID/URL only in `.env` (`PHOTORPT_DEPLOYMENT_ID`, `PHOTORPT_EXEC_URL`). No GCP project needed; `clasp logs` unavailable (use the editor's Executions page).
+- **LINE:** provider `PhotoRpt`, OA `5tp.photo-rpt` with Messaging API (no webhook), token issued; Login channel not created yet.
+- **Code:** 15 files in `src/`. New RPCs `companyList`, `userRegister`; editor-only `bootstrapAdmin()`; views Register / Waiting / Not approved.
+- **Tests:** `node tools/es5check.js`, `node tests/verify_backend.js` (~160 ALL PASS), `tests/verify_client.py` (107/107), `tests/verify_day1.py` (live; not run yet).
+- **Contracts:** `docs/contracts/day1-interface.md` REV 04.
 - **Day 1 gate:** not started (needs live).
