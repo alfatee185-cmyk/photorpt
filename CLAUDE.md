@@ -51,7 +51,7 @@ git     all git write commands; one commit per task; push once a remote exists
 ## done config
 
 ```
-drive_handoff_folder: none   # not set yet; ask tp for the PhotoRpt Drive handoff folder ID
+drive_handoff_folder: 1jIf0bay3txaiziLd1ksXSh5y4HjGNg2Z   # My Drive / "5TP2C PhotoRpt - Handoff" (created 2026-12-06). Upload raw .md (no Google Doc conversion), name <file>_<YYYY-MM-DD>.md; same-day re-upload → _vN + supersedes: note
 snapshot_section:     Status snapshot
 branch:               push current branch (main) to origin (GitHub photorpt repo)
 extra_steps:          node --check on src/*.gs before commit

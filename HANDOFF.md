@@ -14,7 +14,6 @@ Items are removed once resolved (history lives in `docs/working-logs/`). Current
   4. After T9 deploy: run `runSetup` in the editor → accept all scopes → log says "spreadsheet created PhotoRpt-DB"
   5. Open the app, log in with LINE, register (email = one listed in ADMIN_EMAILS) → run `bootstrapAdmin()` in the editor
   6. Add one vendor company row in COMPANIES by hand (party VENDOR, status ACTIVE) until the admin screen exists
-- [ ] Give the Drive handoff folder ID for `done` (`drive_handoff_folder` is `none`)
 - GCP project "PhotoRpt" was created in session 02 before the redesign; it is unused now (tp may delete it).
 
 ## Needs Verification — after tp setup (main → qa)
