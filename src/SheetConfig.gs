@@ -1,8 +1,8 @@
 // ═══════════════════════════════════════════════════════
 // FILE    : SheetConfig.gs
 // PROJECT : PhotoRpt — GAS Backend
-// REV     : 01
-// DATE    : 06/12/2026 08:20
+// REV     : 02
+// DATE    : 06/12/2026 08:15
 // AUTHOR  : tp
 // SUMMARY : Registry of every DB tab and its header row (spec v0.3 §5.3).
 //           Column indices are derived lazily by COL_(sheet) — never
@@ -11,6 +11,7 @@
 // ───────────────────────────────────────────────────────
 // REVISION HISTORY:
 // Rev 01 | 06/12/2026 08:20 | Initial creation: 21 tabs
+// Rev 02 | 06/12/2026 08:15 | TEXT_COLS map + applyTextFormat_ (ids kept as text)
 // ═══════════════════════════════════════════════════════
 
 /* Top level holds only literals (file load order is unspecified). */
@@ -43,6 +44,28 @@ var HEADERS = {
   CONFIG: ['key', 'value', 'note']
 };
 
+/*
+ * Columns that must stay text. Without this Sheets turns long digit strings
+ * (google_sub, ~21 digits) into numbers and loses precision. Applied as number
+ * format '@' by applyTextFormat_, and rowFrom_ writes them as String().
+ */
+var TEXT_COLS = {
+  REPORTS: ['report_id', 'report_no', 'company_id', 'rfi_id', 'rfi_no', 'folder_id', 'pdf_file_id', 'qr_token'],
+  PHOTOS: ['photo_id', 'report_id', 'file_id', 'thumb_file_id'],
+  SIGNATURES: ['sig_id', 'report_id', 'user_id', 'sig_file_id'],
+  RFI: ['rfi_id', 'rfi_no', 'image_file_id'],
+  USERS: ['user_id', 'google_sub', 'line_user_id', 'phone', 'company_id'],
+  COMPANIES: ['company_id'],
+  SESSIONS: ['session_id', 'user_id'],
+  INVITES: ['invite_id', 'company_id', 'invite_key'],
+  COUNTERS: ['counter_key'],
+  NOTIFY_LOG: ['notify_id', 'report_id'],
+  EVENT_LOG: ['actor_user_id', 'entity_id'],
+  JOBS: ['job_id', 'report_id'],
+  API_USAGE: ['user_id'],
+  CONFIG: ['key', 'value']
+};
+
 /* Allowed enum values (validated server-side). */
 var ROLES = ['VENDOR', 'CONTRACTOR', 'OWNER', 'ADMIN', 'VIEWER'];
 var USER_STATUS = ['PENDING', 'ACTIVE', 'DISABLED'];
@@ -69,12 +92,19 @@ function sheet_(name) {
   return sh;
 }
 
+/** Set plain-text format on the whole of each TEXT_COLS column. Idempotent. */
+function applyTextFormat_(sh, name) {
+  var cols = TEXT_COLS[name] || [], C = COL_(name);
+  for (var i = 0; i < cols.length; i++) sh.getRange(1, C[cols[i]] + 1, sh.getMaxRows(), 1).setNumberFormat('@');
+}
+
 /** Create the tab with its header row if missing. Returns {sheet, created, headerOk}. */
 function getOrCreateSheet_(ss, name) {
   var h = HEADERS[name];
   var sh = ss.getSheetByName(name);
   if (!sh) {
     sh = ss.insertSheet(name);
+    applyTextFormat_(sh, name);
     sh.getRange(1, 1, 1, h.length).setValues([h]).setFontWeight('bold');
     sh.setFrozenRows(1);
     return { sheet: sh, created: true, headerOk: true };

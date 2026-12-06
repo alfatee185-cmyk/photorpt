@@ -1,8 +1,8 @@
 // ═══════════════════════════════════════════════════════
 // FILE    : Utils.gs
 // PROJECT : PhotoRpt — GAS Backend
-// REV     : 01
-// DATE    : 06/12/2026 08:20
+// REV     : 03
+// DATE    : 06/12/2026 08:15
 // AUTHOR  : tp
 // SUMMARY : Shared helpers: named errors, {ok,data}/{ok:false,err} envelope,
 //           api_() endpoint wrapper, lock, ids, time, hashing, batch row I/O,
@@ -10,6 +10,9 @@
 // ───────────────────────────────────────────────────────
 // REVISION HISTORY:
 // Rev 01 | 06/12/2026 08:20 | Initial creation
+// Rev 02 | 06/12/2026 08:12 | withLock_ reentrant + flush before release; appendRows_
+//        |                  | locks itself; rowFrom_ guards against formula injection
+// Rev 03 | 06/12/2026 08:15 | rowFrom_ writes TEXT_COLS as String(); appendRows_ grows the grid
 // ═══════════════════════════════════════════════════════
 
 /* Error names the client may see. Anything else is reported as ServerError. */
@@ -47,11 +50,25 @@ function api_(token, roles, fn) {
   }
 }
 
-/** Run fn under the script lock. Busy if not acquired in waitMs. */
+/* True while this execution holds the script lock (globals are per execution). */
+var LOCK_HELD_ = false;
+
+/**
+ * Run fn under the script lock. Busy if not acquired in waitMs. Reentrant: a
+ * nested call runs fn directly, so only the outermost call acquires/releases.
+ * All locking goes through here (never call LockService elsewhere).
+ */
 function withLock_(fn, waitMs) {
+  if (LOCK_HELD_) return fn();
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(waitMs || 10000)) throw err_('Busy');
-  try { return fn(); } finally { lock.releaseLock(); }
+  LOCK_HELD_ = true;
+  try {
+    return fn();
+  } finally {
+    /* flush so the next holder's getLastRow() sees these writes */
+    try { SpreadsheetApp.flush(); } finally { LOCK_HELD_ = false; lock.releaseLock(); }
+  }
 }
 
 function uuid_() { return Utilities.getUuid(); }
@@ -125,10 +142,25 @@ function findRow_(values, colIdx, value) {
   return -1;
 }
 
+/**
+ * A string starting with = + - @ would be evaluated by Sheets as a formula, so
+ * it gets a leading apostrophe (not returned by getValues). Plain numbers such
+ * as "-5" pass through, as do non-strings. "+66..." is escaped to keep the "+".
+ */
+function cellSafe_(v) {
+  if (typeof v !== 'string' || !/^[=+\-@]/.test(v) || /^-?\d+(\.\d+)?$/.test(v)) return v;
+  return "'" + v;
+}
+
 /** Row array of the right width from an object keyed by header names. */
 function rowFrom_(name, obj) {
-  var h = HEADERS[name], row = [];
-  for (var i = 0; i < h.length; i++) row.push(obj[h[i]] === undefined ? '' : obj[h[i]]);
+  var h = HEADERS[name], text = TEXT_COLS[name] || [], row = [];
+  for (var i = 0; i < h.length; i++) {
+    var v = obj[h[i]];
+    if (v === undefined || v === null) v = '';
+    else if (text.indexOf(h[i]) !== -1) v = String(v);
+    row.push(cellSafe_(v));
+  }
   return row;
 }
 
@@ -139,11 +171,18 @@ function objFrom_(name, row) {
   return o;
 }
 
-/** Append rows (arrays) in ONE setValues call. Caller holds the lock if order matters. */
+/** Append rows (arrays) in ONE setValues call, under the script lock (Busy if unavailable). */
 function appendRows_(name, rows) {
   if (!rows.length) return;
   var sh = sheet_(name);
-  sh.getRange(sh.getLastRow() + 1, 1, rows.length, rows[0].length).setValues(rows);
+  withLock_(function () {
+    var start = sh.getLastRow() + 1, max = sh.getMaxRows(), short_ = start + rows.length - 1 - max;
+    if (short_ > 0) {                      /* getRange cannot reach past the grid */
+      sh.insertRowsAfter(max, short_);
+      applyTextFormat_(sh, name);
+    }
+    sh.getRange(start, 1, rows.length, rows[0].length).setValues(rows);
+  });
 }
 
 /** Overwrite one data row (values index i → sheet row i+1). */

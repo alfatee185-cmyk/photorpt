@@ -1,6 +1,6 @@
 # Day 1 interface contract (back ↔ front) — owned by main
 
-REV 01 · 2026-12-06. Change only through main; both sides build against this.
+REV 03 · 2026-12-06. (REV 03: spikes reachable from Login/Pending; getUserMedia ideal 1920×1080; Open-in-browser keeps pending params. REV 02: invite URL param `c`→`co` because Apps Script reserves `c`/`sid`; `include`→`include_`.) Change only through main; both sides build against this.
 
 ## Server render (Main.gs → App.html)
 
@@ -11,11 +11,11 @@ REV 01 · 2026-12-06. Change only through main; both sides build against this.
 | `page=ping` | ContentService JSON `{"ok":true,"data":{"app":"PhotoRpt","ts":iso,"rev":"Main.gs@NN"}}` |
 | `state` present (with `code` or `error`) | `handleOAuthCallback_(e.parameter)` (Auth.gs, exists) → render App with `boot.token`, `boot.user`, `boot.pending`; on a thrown error render App with `boot.login_error = e.name` (LoginExpired / LoginCancelled / LoginFailed / ServerError) |
 | `r` + `q` | render App with `boot.pending = {r, q}` |
-| `page=join` + `c` + `k` | render App with `boot.pending = {c, k}` |
+| `page=join` + `co` + `k` | render App with `boot.pending = {c: co, k}` (URL uses `co` because GAS reserves `c` and `sid`; internal name stays `c`) |
 | anything else (incl. `openExternalBrowser=1`) | render App, empty pending |
 
 Render: `HtmlService.createTemplateFromFile('App')`, set `t.bootJson = scriptJson_(boot)` (Utils.gs; escapes `<` and `/`), `.evaluate().setTitle('PhotoRpt').setXFrameOptionsMode(ALLOWALL).addMetaTag('viewport','width=device-width, initial-scale=1, viewport-fit=cover')`.
-`include(name)` → `HtmlService.createHtmlOutputFromFile(name).getContent()`.
+`include_(name)` → `HtmlService.createHtmlOutputFromFile(name).getContent()`.
 
 `boot` object (always present keys):
 ```
@@ -26,7 +26,7 @@ Render: `HtmlService.createTemplateFromFile('App')`, set `t.bootJson = scriptJso
   login_error: String|'' }
 ```
 
-App.html: `<script>var BOOT = <?!= bootJson ?>;</script>` then the client partials via `<?!= include('ClientRpc') ?>` etc.
+App.html: `<script>var BOOT = <?!= bootJson ?>;</script>` then the client partials via `<?!= include_('ClientRpc') ?>` etc.
 
 ## RPC endpoints (google.script.run)
 
@@ -52,3 +52,10 @@ Error names the client must handle: `NoSession`, `SessionExpired` → clear stor
 - Login button = `<a target="_top">` whose href is fetched with `authStart` on load and refreshed every 8 min (state TTL 10 min). The tap navigates; never navigate programmatically.
 - `BOOT.login_error` → show a message on Login (LoginExpired: "Login link expired, try again"; LoginCancelled; LoginFailed).
 - English only.
+
+## REV 03 additions
+
+- Spike S1 / S7 buttons are reachable from **Login, Pending and Home**. The device gate must run before anyone is approved, including inside LINE where Google is hidden. `spikeReport` already accepts anon.
+- getUserMedia constraints: `{facingMode:{ideal:'environment'}, width:{ideal:1920}, height:{ideal:1080}}`. Capture only downscales to the 1600 px long edge, never upscales. S1 reports the actual track resolution.
+- "Open in browser" link = `BOOT.exec_url + '?openExternalBrowser=1'` + the pending params re-encoded: `&page=join&co=<c>&k=<k>` or `&r=<r>&q=<q>`.
+- spikeReport returns `ServerError` when the EVENT_LOG row could not be written (approved T1c). appendRows_ inserts rows past the sheet grid end.

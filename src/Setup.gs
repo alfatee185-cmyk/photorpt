@@ -1,17 +1,19 @@
 // ═══════════════════════════════════════════════════════
 // FILE    : Setup.gs
 // PROJECT : PhotoRpt — GAS Backend
-// REV     : 01
-// DATE    : 06/12/2026 08:25
+// REV     : 02
+// DATE    : 06/12/2026 08:15
 // AUTHOR  : tp
 // SUMMARY : runSetup() — idempotent bootstrap (gas-spec v0.2 §3). Run from
-//           the Apps Script editor (grants scopes). Safe to re-run: never
+//           the Apps Script editor only (grants scopes). Safe to re-run: never
 //           rewrites a live header, never overwrites a CONFIG key or a
 //           seeded reference table, never duplicates a trigger.
 // ───────────────────────────────────────────────────────
 // REVISION HISTORY:
 // Rev 01 | 06/12/2026 08:25 | Initial creation: DB tabs, Drive tree, CONFIG,
 //        |                  | trigger registry (empty on Day 1), manual-props report
+// Rev 02 | 06/12/2026 08:15 | Owner-from-editor only; broken ID property throws; runs under
+//        |                  | the script lock; text format on existing tabs
 // ═══════════════════════════════════════════════════════
 
 /* Drive tree (spec §5.1): [propertyKey, folderName, parentPropertyKey|null] */
@@ -30,7 +32,22 @@ var DRIVE_TREE = [
  */
 var TRIGGERS = [];
 
+/* Public name so it shows in the editor's Run menu, hence the caller check. */
 function runSetup() {
+  if (!isEditorCall_()) {
+    console.warn('runSetup refused: not run by the script owner from the editor');
+    return;
+  }
+  withLock_(setup_, 30000);
+}
+
+/* An anonymous web-app call has an empty active user. */
+function isEditorCall_() {
+  var active = Session.getActiveUser().getEmail();
+  return !!active && active === Session.getEffectiveUser().getEmail();
+}
+
+function setup_() {
   var log = [];
   var p = PropertiesService.getScriptProperties();
 
@@ -39,8 +56,11 @@ function runSetup() {
     var key = DRIVE_TREE[i][0], name = DRIVE_TREE[i][1], parentKey = DRIVE_TREE[i][2];
     var id = p.getProperty(key);
     if (id) {
-      try { DriveApp.getFolderById(id).getName(); log.push('folder ok      ' + name); continue; }
-      catch (e) { log.push('folder MISSING ' + name + ' (property set but folder gone; recreating)'); }
+      /* Never recreate or overwrite a set property: tp decides what happened. */
+      try { DriveApp.getFolderById(id).getName(); }
+      catch (e) { throw err_('SetupRequired', key + ' is set but the folder cannot be opened (' + e.message + ')'); }
+      log.push('folder ok      ' + name);
+      continue;
     }
     var parent = parentKey ? DriveApp.getFolderById(p.getProperty(parentKey)) : DriveApp.getRootFolder();
     var f = parent.createFolder(name);
@@ -50,7 +70,10 @@ function runSetup() {
 
   /* 2. Spreadsheet + tabs */
   var dbId = p.getProperty('DB_ID'), ss = null;
-  if (dbId) { try { ss = SpreadsheetApp.openById(dbId); } catch (e2) { ss = null; } }
+  if (dbId) {
+    try { ss = SpreadsheetApp.openById(dbId); }
+    catch (e2) { throw err_('SetupRequired', 'DB_ID is set but the spreadsheet cannot be opened (' + e2.message + ')'); }
+  }
   if (!ss) {
     ss = SpreadsheetApp.create('PhotoRpt-DB');
     DriveApp.getFileById(ss.getId()).moveTo(DriveApp.getFolderById(p.getProperty('SYSTEM_FOLDER_ID')));
@@ -66,6 +89,7 @@ function runSetup() {
     var r = getOrCreateSheet_(ss, tab);
     if (r.created) log.push('tab created    ' + tab);
     else if (!r.headerOk) mismatches.push(tab);
+    else applyTextFormat_(r.sheet, tab);
   }
   var def = ss.getSheetByName('Sheet1');
   if (def && def.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(def);
@@ -104,6 +128,4 @@ function runSetup() {
   if (mismatches.length) log.push('HEADER MISMATCH (not rewritten, fix by hand): ' + mismatches.join(', '));
   log.push(missing.length ? 'MANUAL Script Properties still empty: ' + missing.join(', ') : 'All manual Script Properties set');
   console.log('runSetup\n  ' + log.join('\n  '));
-  /* Returns nothing: runSetup is reachable via google.script.run (no trailing _ so it
-     shows in the editor's Run menu); it is idempotent and must not leak the log. */
 }

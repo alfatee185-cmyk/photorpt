@@ -1,8 +1,8 @@
 // ═══════════════════════════════════════════════════════
 // FILE    : Auth.gs
 // PROJECT : PhotoRpt — GAS Backend
-// REV     : 01
-// DATE    : 06/12/2026 08:35
+// REV     : 02
+// DATE    : 06/12/2026 08:15
 // AUTHOR  : tp
 // SUMMARY : LINE + Google OAuth code flow (callback = EXEC_URL, spec §4.1–4.2),
 //           single-use state/nonce in CacheService, LINE friendship status,
@@ -11,12 +11,16 @@
 // ───────────────────────────────────────────────────────
 // REVISION HISTORY:
 // Rev 01 | 06/12/2026 08:35 | Initial creation
+// Rev 02 | 06/12/2026 08:15 | Revoke marker R_ + 5-min sheet recheck; invite expiry fails
+//        |                  | closed; TTL fallback 30 d; upsert lock wait 10 s; failed
+//        |                  | friendship check keeps the stored line_friend
 // ═══════════════════════════════════════════════════════
 
 var STATE_TTL_S = 600;          /* login must finish within 10 min (spec §4.1) */
 var SESSION_CACHE_S = 21600;    /* CacheService max (6 h); sheet is the truth */
 var USER_CACHE_S = 60;          /* role/status changes take effect within 60 s */
 var SESSION_WRITE_EVERY_MS = 86400000; /* sliding expiry persisted at most daily */
+var SESSION_RECHECK_MS = 300000; /* re-read the SESSIONS row after 5 min */
 
 /* ======================= public: login start ======================= */
 
@@ -83,7 +87,7 @@ function handleOAuthCallback_(p) {
   if (!p.code) throw err_('LoginFailed', 'no code');
 
   var ident = st.p === 'L' ? lineIdentity_(String(p.code), st.n) : googleIdentity_(String(p.code), st.n);
-  var res = withLock_(function () { return upsertUser_(ident, st.pending); }, 15000);
+  var res = withLock_(function () { return upsertUser_(ident, st.pending); }, 10000);
   var token = createSession_(res.user.user_id, ident.provider);
   logEvent_(res.user.user_id, 'login', 'USER', res.user.user_id, { provider: ident.provider, outcome: res.outcome });
   if (res.notify) adminTelegram_(res.notify.event, res.notify.text);
@@ -102,7 +106,7 @@ function lineIdentity_(code, nonce) {
     payload: formEncode_({ id_token: tok.id_token, client_id: cid, nonce: nonce })
   }, 'line_verify');
   if (!idt.sub || String(idt.aud) !== cid || idt.nonce !== nonce) throw err_('LoginFailed', 'line id_token claims');
-  var friend = false;
+  var friend = null;                      /* null = unknown, keep the stored value */
   try {
     var fr = fetchJson_('https://api.line.me/friendship/v1/status', {
       method: 'get', headers: { Authorization: 'Bearer ' + tok.access_token }
@@ -162,7 +166,7 @@ function upsertUser_(ident, pending) {
   }
   u.display_name = ident.name || u.display_name;
   if (ident.email) u.email = ident.email;
-  if (ident.provider === 'LINE') u.line_friend = ident.line_friend ? 'TRUE' : 'FALSE';
+  if (ident.provider === 'LINE' && ident.line_friend !== null) u.line_friend = ident.line_friend ? 'TRUE' : 'FALSE';
 
   if (isAdminEmail && u.status !== 'DISABLED' && !(u.role === 'ADMIN' && u.status === 'ACTIVE')) {
     u.role = 'ADMIN'; u.status = 'ACTIVE'; u.approved_by = 'ADMIN_EMAILS';
@@ -195,7 +199,8 @@ function consumeInvite_(c, k) {
     var r = v[i];
     if (String(r[C.company_id]) !== c || !safeEq_(String(r[C.invite_key]), k)) continue;
     if (r[C.deleted] === true || String(r[C.deleted]).toUpperCase() === 'TRUE') return null;
-    if (r[C.expires_at] && new Date(r[C.expires_at]) < now) return null;
+    /* blank = no expiry; unparsable = expired (fail closed) */
+    if (r[C.expires_at] && !(new Date(r[C.expires_at]).getTime() > now.getTime())) return null;
     var max = Number(r[C.max_uses]) || 0, used = Number(r[C.use_count]) || 0;
     if (max && used >= max) return null;
     var role = String(r[C.role]);
@@ -225,17 +230,29 @@ function publicUser_(u) {
 
 /* ======================= sessions ======================= */
 
+/** Sliding lifetime in ms; a bad CONFIG value falls back to 30 days. */
+function sessionTtlMs_() {
+  var days = cfgNum_('session_ttl_days');
+  return (days > 0 ? days : 30) * 86400000;
+}
+
 /** New session → token "sid.hmac(sid)". */
 function createSession_(userId, provider) {
   var sid = uuid_().replace(/-/g, '');
-  var now = new Date(), exp = new Date(now.getTime() + cfgNum_('session_ttl_days') * 86400000);
+  var now = new Date(), exp = new Date(now.getTime() + sessionTtlMs_());
   appendRows_('SESSIONS', [rowFrom_('SESSIONS', { session_id: sid, user_id: userId, auth_provider: provider,
     created_at: nowIso_(now), expires_at: nowIso_(exp), last_seen_at: nowIso_(now) })]);
-  CacheService.getScriptCache().put('S_' + sid, JSON.stringify({ u: userId, e: exp.getTime(), w: now.getTime() }), SESSION_CACHE_S);
+  CacheService.getScriptCache().put('S_' + sid, JSON.stringify({ u: userId, e: exp.getTime(), w: now.getTime(), c: now.getTime() }), SESSION_CACHE_S);
   return sid + '.' + hmacHex_(sid, reqProp_('SESSION_HMAC_SECRET'));
 }
 
-/** Verify signature, load session (cache → sheet), slide expiry. Returns {sid, userId}. */
+/**
+ * Verify signature, load session (cache → sheet), slide expiry. Returns {sid, userId}.
+ * Revocation: the R_ marker is checked first (a concurrent request re-caching
+ * S_ cannot undo it), and the sheet row is re-read every SESSION_RECHECK_MS so
+ * a hand-set revoked_at / expires_at takes effect.
+ * Cache entry: u user, e expiry, w last expiry write, c last sheet check (ms).
+ */
 function loadSession_(token) {
   if (!token || typeof token !== 'string') throw err_('NoSession');
   var dot = token.indexOf('.');
@@ -243,23 +260,24 @@ function loadSession_(token) {
   var sid = token.slice(0, dot), sig = token.slice(dot + 1);
   if (!safeEq_(sig, hmacHex_(sid, reqProp_('SESSION_HMAC_SECRET')))) throw err_('NoSession', 'signature');
 
-  var cache = CacheService.getScriptCache(), raw = cache.get('S_' + sid), s;
-  if (raw) s = JSON.parse(raw);
-  else {
-    var t = readTab_('SESSIONS'), C = COL_('SESSIONS'), i = findRow_(t.values, C.session_id, sid);
+  var cache = CacheService.getScriptCache();
+  if (cache.get('R_' + sid)) throw err_('NoSession', 'revoked');
+  var raw = cache.get('S_' + sid), s = raw ? JSON.parse(raw) : null;
+  var now = Date.now(), C = COL_('SESSIONS'), t = null, i = -1;
+  if (!s || !(now - s.c <= SESSION_RECHECK_MS)) {
+    t = readTab_('SESSIONS'); i = findRow_(t.values, C.session_id, sid);
     if (i === -1 || t.values[i][C.revoked_at]) throw err_('NoSession', 'unknown/revoked');
-    s = { u: String(t.values[i][C.user_id]), e: new Date(t.values[i][C.expires_at]).getTime(), w: 0 };
+    s = { u: String(t.values[i][C.user_id]), e: new Date(t.values[i][C.expires_at]).getTime(),
+      w: s ? s.w : 0, c: now };
   }
-  var now = Date.now();
-  if (s.e === -1) throw err_('NoSession', 'revoked');
   if (!(s.e > now)) throw err_('SessionExpired');
 
-  s.e = now + cfgNum_('session_ttl_days') * 86400000;           /* sliding TTL (D5) */
+  s.e = now + sessionTtlMs_();                                  /* sliding TTL (D5) */
   if (now - (s.w || 0) > SESSION_WRITE_EVERY_MS) {
-    var t2 = readTab_('SESSIONS'), C2 = COL_('SESSIONS'), j = findRow_(t2.values, C2.session_id, sid);
-    if (j !== -1) {
-      t2.sheet.getRange(j + 1, C2.expires_at + 1).setValue(nowIso_(new Date(s.e)));
-      t2.sheet.getRange(j + 1, C2.last_seen_at + 1).setValue(nowIso_());
+    if (!t) { t = readTab_('SESSIONS'); i = findRow_(t.values, C.session_id, sid); }
+    if (i !== -1) {
+      t.sheet.getRange(i + 1, C.expires_at + 1).setValue(nowIso_(new Date(s.e)));
+      t.sheet.getRange(i + 1, C.last_seen_at + 1).setValue(nowIso_());
     }
     s.w = now;
   }
@@ -285,9 +303,11 @@ function guard_(token, roles) {
   return { sid: s.sid, user: u };
 }
 
-/** Revoke a session (sheet + cache). */
+/** Revoke a session (cache marker first, then the sheet). */
 function revokeSession_(sid) {
+  var cache = CacheService.getScriptCache();
+  cache.put('R_' + sid, '1', SESSION_CACHE_S);
+  cache.remove('S_' + sid);
   var t = readTab_('SESSIONS'), C = COL_('SESSIONS'), i = findRow_(t.values, C.session_id, sid);
   if (i !== -1) t.sheet.getRange(i + 1, C.revoked_at + 1).setValue(nowIso_());
-  CacheService.getScriptCache().put('S_' + sid, JSON.stringify({ u: '', e: -1, w: Date.now() }), SESSION_CACHE_S);
 }
