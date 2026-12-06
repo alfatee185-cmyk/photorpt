@@ -1,8 +1,8 @@
 // ═══════════════════════════════════════════════════════
 // FILE    : Setup.gs
 // PROJECT : PhotoRpt — GAS Backend
-// REV     : 03
-// DATE    : 06/12/2026 08:17
+// REV     : 04
+// DATE    : 06/12/2026 12:00
 // AUTHOR  : tp
 // SUMMARY : runSetup() — idempotent bootstrap (gas-spec v0.2 §3). Run from
 //           the Apps Script editor only (grants scopes). Safe to re-run: never
@@ -15,6 +15,7 @@
 // Rev 02 | 06/12/2026 08:15 | Owner-from-editor only; broken ID property throws; runs under
 //        |                  | the script lock; text format on existing tabs
 // Rev 03 | 06/12/2026 08:17 | Lock wait 30 s -> 10 s (gas-spec rule)
+// Rev 04 | 06/12/2026 12:00 | T6: seed COMPANIES (Sinopec/PTT/WTL) when it has no data rows
 // ═══════════════════════════════════════════════════════
 
 /* Drive tree (spec §5.1): [propertyKey, folderName, parentPropertyKey|null] */
@@ -103,6 +104,18 @@ function setup_() {
     if (!have[CONFIG_DEFAULTS[d][0]]) add.push(rowFrom_('CONFIG', { key: CONFIG_DEFAULTS[d][0], value: CONFIG_DEFAULTS[d][1], note: CONFIG_DEFAULTS[d][2] }));
   }
   if (add.length) { cs.getRange(cs.getLastRow() + 1, 1, add.length, add[0].length).setValues(add); log.push('CONFIG seeded ' + add.length + ' key(s)'); }
+
+  /* 3b. COMPANIES seed (only while the tab has no data rows) */
+  var cos = ss.getSheetByName('COMPANIES');
+  if (cos.getLastRow() <= 1) {
+    var seed = [['Sinopec', 'SINOPEC', 'CONTRACTOR'], ['PTT', 'PTT', 'OWNER'], ['WTL', 'WTL', 'OWNER']], srows = [], nowS = nowIso_();
+    for (var q = 0; q < seed.length; q++) {
+      srows.push(rowFrom_('COMPANIES', { company_id: uuid_(), company_name: seed[q][0], short_code: seed[q][1],
+        party: seed[q][2], status: 'ACTIVE', created_by: 'setup', created_at: nowS }));
+    }
+    cos.getRange(2, 1, srows.length, srows[0].length).setValues(srows);
+    log.push('COMPANIES seeded ' + srows.length);
+  }
 
   /* 4. Triggers (by handler name, never duplicated) */
   var existing = {}, trg = ScriptApp.getProjectTriggers();

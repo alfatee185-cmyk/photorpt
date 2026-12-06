@@ -1,20 +1,20 @@
 // ═══════════════════════════════════════════════════════
 // FILE    : Config.gs
 // PROJECT : PhotoRpt — GAS Backend
-// REV     : 01
-// DATE    : 06/12/2026 08:20
+// REV     : 02
+// DATE    : 06/12/2026 12:00
 // AUTHOR  : tp
 // SUMMARY : Script Properties (secrets + IDs) and CONFIG-sheet tunables,
 //           both memoized per execution. db_() = the PhotoRpt-DB handle.
 // ───────────────────────────────────────────────────────
 // REVISION HISTORY:
 // Rev 01 | 06/12/2026 08:20 | Initial creation
+// Rev 02 | 06/12/2026 12:00 | T6: GOOGLE_CLIENT_ID/SECRET removed from MANUAL_PROPS
 // ═══════════════════════════════════════════════════════
 
 /* Script Properties set by tp by hand (never by code). Setup reports any that are empty. */
 var MANUAL_PROPS = ['EXEC_URL', 'SESSION_HMAC_SECRET', 'ADMIN_EMAILS',
   'LINE_LOGIN_CHANNEL_ID', 'LINE_LOGIN_CHANNEL_SECRET', 'LINE_MSG_TOKEN',
-  'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET',
   'TELEGRAM_BOT_TOKEN', 'TELEGRAM_ADMIN_CHAT_ID',
   'GEMINI_API_KEY'];
 

@@ -1,16 +1,17 @@
 // ═══════════════════════════════════════════════════════
 // FILE    : Api.gs
 // PROJECT : PhotoRpt — GAS Backend
-// REV     : 03
-// DATE    : 06/12/2026 08:16
+// REV     : 04
+// DATE    : 06/12/2026 12:00
 // AUTHOR  : tp
 // SUMMARY : Public google.script.run endpoints (docs/contracts/day1-interface):
-//           ping, me, logout, spikeReport. authStart lives in Auth.gs.
+//           ping, me, logout, spikeReport. authStart, companyList, userRegister live in Auth.gs.
 // ───────────────────────────────────────────────────────
 // REVISION HISTORY:
 // Rev 01 | 06/12/2026 08:11 | Initial creation (Day 1)
 // Rev 02 | 06/12/2026 08:15 | Rate cap on anonymous spikeReport (60/min global)
 // Rev 03 | 06/12/2026 08:16 | spikeReport returns ServerError if the log row was not written
+// Rev 04 | 06/12/2026 12:00 | T6: doc only (companyList/userRegister live in Auth.gs; me uses new publicUser_)
 // ═══════════════════════════════════════════════════════
 
 var ANON_SPIKE_PER_MIN = 60;
@@ -30,7 +31,7 @@ function ping(token, data) {
   return ok_({ ts: nowIso_() });
 }
 
-/** Any signed-in user, any status (the Pending view needs it). */
+/** Any signed-in user, any status (Register / Waiting views need it). */
 function me(token, data) {
   return api_(token, 'ANY', function (ctx) {
     return publicUser_(ctx.user);

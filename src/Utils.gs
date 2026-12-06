@@ -1,8 +1,8 @@
 // ═══════════════════════════════════════════════════════
 // FILE    : Utils.gs
 // PROJECT : PhotoRpt — GAS Backend
-// REV     : 03
-// DATE    : 06/12/2026 08:15
+// REV     : 04
+// DATE    : 06/12/2026 12:00
 // AUTHOR  : tp
 // SUMMARY : Shared helpers: named errors, {ok,data}/{ok:false,err} envelope,
 //           api_() endpoint wrapper, lock, ids, time, hashing, batch row I/O,
@@ -13,11 +13,12 @@
 // Rev 02 | 06/12/2026 08:12 | withLock_ reentrant + flush before release; appendRows_
 //        |                  | locks itself; rowFrom_ guards against formula injection
 // Rev 03 | 06/12/2026 08:15 | rowFrom_ writes TEXT_COLS as String(); appendRows_ grows the grid
+// Rev 04 | 06/12/2026 12:00 | T6: Invalid in PUBLIC_ERRORS; fail_ returns detail for Invalid only
 // ═══════════════════════════════════════════════════════
 
 /* Error names the client may see. Anything else is reported as ServerError. */
 var PUBLIC_ERRORS = ['NoSession', 'SessionExpired', 'Forbidden', 'NotActive', 'BadRequest', 'NotFound',
-  'Conflict', 'Busy', 'SetupRequired', 'ConfigMissing', 'LoginExpired', 'LoginFailed', 'LoginCancelled'];
+  'Conflict', 'Busy', 'SetupRequired', 'ConfigMissing', 'LoginExpired', 'LoginFailed', 'LoginCancelled', 'Invalid'];
 
 /** Error with a name (shown to client) and detail (server log only). */
 function err_(name, detail) {
@@ -32,6 +33,7 @@ function ok_(data) { return { ok: true, data: data === undefined ? null : data }
 function fail_(e) {
   var name = (e && e.name) || 'ServerError';
   if (PUBLIC_ERRORS.indexOf(name) === -1) name = 'ServerError';
+  if (name === 'Invalid') return { ok: false, err: name, detail: String(e.detail || '') };  /* field name only */
   return { ok: false, err: name };
 }
 

@@ -1,11 +1,11 @@
 // ═══════════════════════════════════════════════════════
 // FILE    : Main.gs
 // PROJECT : PhotoRpt — GAS Backend
-// REV     : 03
-// DATE    : 06/12/2026 08:12
+// REV     : 04
+// DATE    : 06/12/2026 12:00
 // AUTHOR  : tp
 // SUMMARY : doGet router (spec §3, docs/contracts/day1-interface): ping,
-//           OAuth callback, QR landing, vendor invite, default app shell.
+//           LINE OAuth callback, QR landing, default app shell.
 //           include_() for HTML partials, renderApp_(boot).
 // ───────────────────────────────────────────────────────
 // REVISION HISTORY:
@@ -13,6 +13,7 @@
 // Rev 02 | 06/12/2026 08:11 | Full router + include() + renderApp_(boot); ping adds ts
 // Rev 03 | 06/12/2026 08:12 | Invite URL param c -> co (c is reserved by GAS);
 //        |                  | include -> include_ (not callable from the client)
+// Rev 04 | 06/12/2026 12:00 | T6: page=join route + pending c/k removed (stale join link -> plain app)
 // ═══════════════════════════════════════════════════════
 
 function doGet(e) {
@@ -20,7 +21,7 @@ function doGet(e) {
 
   if (p.page === 'ping') {
     return ContentService.createTextOutput(JSON.stringify({ ok: true,
-      data: { app: 'PhotoRpt', ts: nowIso_(), rev: 'Main.gs@03' } }))
+      data: { app: 'PhotoRpt', ts: nowIso_(), rev: 'Main.gs@04' } }))
       .setMimeType(ContentService.MimeType.JSON);
   }
 
@@ -34,9 +35,6 @@ function doGet(e) {
   }
 
   if (p.r && p.q) return renderApp_({ pending: cleanPending_({ r: p.r, q: p.q }) });
-
-  /* URL param is co: Apps Script reserves c and sid. Internal name stays c. */
-  if (p.page === 'join' && p.co && p.k) return renderApp_({ pending: cleanPending_({ c: p.co, k: p.k }) });
 
   return renderApp_({});
 }

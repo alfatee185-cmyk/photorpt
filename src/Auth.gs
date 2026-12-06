@@ -1,19 +1,23 @@
 // ═══════════════════════════════════════════════════════
 // FILE    : Auth.gs
 // PROJECT : PhotoRpt — GAS Backend
-// REV     : 02
-// DATE    : 06/12/2026 08:15
+// REV     : 04
+// DATE    : 06/12/2026 13:00
 // AUTHOR  : tp
-// SUMMARY : LINE + Google OAuth code flow (callback = EXEC_URL, spec §4.1–4.2),
+// SUMMARY : LINE OAuth code flow (callback = EXEC_URL, spec v0.4 §4.1),
 //           single-use state/nonce in CacheService, LINE friendship status,
-//           USERS upsert (ADMIN_EMAILS bootstrap, invites), sessions
-//           (uuid.hmac, SESSIONS sheet = truth, cache = speed), guard_.
+//           USERS upsert (new → NEW), userRegister/companyList, bootstrapAdmin,
+//           sessions (uuid.hmac, SESSIONS sheet = truth, cache = speed), guard_.
 // ───────────────────────────────────────────────────────
 // REVISION HISTORY:
 // Rev 01 | 06/12/2026 08:35 | Initial creation
 // Rev 02 | 06/12/2026 08:15 | Revoke marker R_ + 5-min sheet recheck; invite expiry fails
 //        |                  | closed; TTL fallback 30 d; upsert lock wait 10 s; failed
 //        |                  | friendship check keeps the stored line_friend
+// Rev 03 | 06/12/2026 12:00 | T6 / contract REV 04: Google login + invites + ADMIN_EMAILS
+//        |                  | auto-promote removed; new users NEW; companyList, userRegister,
+//        |                  | bootstrapAdmin added; publicUser_ per contract; deleted users blocked
+// Rev 04 | 06/12/2026 13:00 | userRegister: +66XXXXXXXXX normalized to 0XXXXXXXXX on save
 // ═══════════════════════════════════════════════════════
 
 var STATE_TTL_S = 600;          /* login must finish within 10 min (spec §4.1) */
@@ -25,32 +29,22 @@ var SESSION_RECHECK_MS = 300000; /* re-read the SESSIONS row after 5 min */
 /* ======================= public: login start ======================= */
 
 /**
- * authStart({provider:'L'|'G', pending:{r,q,c,k}}) → {url}
- * No session needed. Creates a single-use state + nonce (10 min) carrying the
- * pending QR (r/q) or invite (c/k) so the user lands back where they started.
+ * authStart({provider?:'L', pending:{r,q}}) → {url, ttl_s}
+ * LINE only. provider absent or 'L' ok, anything else → BadRequest.
+ * Creates a single-use state + nonce (10 min) carrying the pending QR (r/q).
  */
 function authStart(data) {
   try {
     data = data || {};
-    var prov = data.provider === 'G' ? 'G' : (data.provider === 'L' ? 'L' : '');
-    if (!prov) throw err_('BadRequest', 'provider');
+    if (data.provider != null && data.provider !== 'L') throw err_('BadRequest', 'provider');
     var pending = cleanPending_(data.pending);
-    var state = prov + '_' + uuid_().replace(/-/g, '');
+    var state = 'L_' + uuid_().replace(/-/g, '');
     var nonce = uuid_().replace(/-/g, '');
-    CacheService.getScriptCache().put('ST_' + state, JSON.stringify({ p: prov, n: nonce, pending: pending }), STATE_TTL_S);
-    var redirect = encodeURIComponent(reqProp_('EXEC_URL'));
-    var url;
-    if (prov === 'L') {
-      url = 'https://access.line.me/oauth2/v2.1/authorize?response_type=code' +
-        '&client_id=' + encodeURIComponent(reqProp_('LINE_LOGIN_CHANNEL_ID')) +
-        '&redirect_uri=' + redirect + '&state=' + state + '&nonce=' + nonce +
-        '&scope=openid%20profile&bot_prompt=aggressive';
-    } else {
-      url = 'https://accounts.google.com/o/oauth2/v2/auth?response_type=code' +
-        '&client_id=' + encodeURIComponent(reqProp_('GOOGLE_CLIENT_ID')) +
-        '&redirect_uri=' + redirect + '&state=' + state + '&nonce=' + nonce +
-        '&scope=openid%20email%20profile&prompt=select_account';
-    }
+    CacheService.getScriptCache().put('ST_' + state, JSON.stringify({ p: 'L', n: nonce, pending: pending }), STATE_TTL_S);
+    var url = 'https://access.line.me/oauth2/v2.1/authorize?response_type=code' +
+      '&client_id=' + encodeURIComponent(reqProp_('LINE_LOGIN_CHANNEL_ID')) +
+      '&redirect_uri=' + encodeURIComponent(reqProp_('EXEC_URL')) + '&state=' + state + '&nonce=' + nonce +
+      '&scope=openid%20profile&bot_prompt=aggressive';
     return ok_({ url: url, ttl_s: STATE_TTL_S });
   } catch (e) {
     if (PUBLIC_ERRORS.indexOf(e.name) === -1) console.error('authStart ' + e.stack);
@@ -58,9 +52,9 @@ function authStart(data) {
   }
 }
 
-/** Keep only short, URL-safe pending params. */
+/** Keep only short, URL-safe pending params (r, q). */
 function cleanPending_(pd) {
-  var out = {}, keys = ['r', 'q', 'c', 'k'];
+  var out = {}, keys = ['r', 'q'];
   if (!pd) return out;
   for (var i = 0; i < keys.length; i++) {
     var v = pd[keys[i]];
@@ -77,18 +71,19 @@ function cleanPending_(pd) {
  */
 function handleOAuthCallback_(p) {
   var state = String(p.state || '');
+  if (state.indexOf('L_') !== 0) throw err_('LoginFailed', 'state prefix');   /* LINE only */
   var cache = CacheService.getScriptCache();
   var raw = state ? cache.get('ST_' + state) : null;
   if (!raw) throw err_('LoginExpired', 'state not found');
   cache.remove('ST_' + state);                       /* single use */
   var st = JSON.parse(raw);
-  if (state.charAt(0) !== st.p) throw err_('LoginFailed', 'state prefix');
+  if (st.p !== 'L') throw err_('LoginFailed', 'state prefix');
   if (p.error) throw err_('LoginCancelled', String(p.error));
   if (!p.code) throw err_('LoginFailed', 'no code');
 
-  var ident = st.p === 'L' ? lineIdentity_(String(p.code), st.n) : googleIdentity_(String(p.code), st.n);
+  var ident = lineIdentity_(String(p.code), st.n);
   var res = withLock_(function () { return upsertUser_(ident, st.pending); }, 10000);
-  var token = createSession_(res.user.user_id, ident.provider);
+  var token = createSession_(res.user.user_id, 'LINE');
   logEvent_(res.user.user_id, 'login', 'USER', res.user.user_id, { provider: ident.provider, outcome: res.outcome });
   if (res.notify) adminTelegram_(res.notify.event, res.notify.text);
   return { token: token, user: publicUser_(res.user), pending: st.pending };
@@ -116,22 +111,6 @@ function lineIdentity_(code, nonce) {
   return { provider: 'LINE', key: 'line_user_id', id: idt.sub, email: '', name: idt.name || '', line_friend: friend };
 }
 
-function googleIdentity_(code, nonce) {
-  var cid = reqProp_('GOOGLE_CLIENT_ID');
-  var tok = fetchJson_('https://oauth2.googleapis.com/token', {
-    method: 'post', contentType: 'application/x-www-form-urlencoded',
-    payload: formEncode_({ grant_type: 'authorization_code', code: code, redirect_uri: reqProp_('EXEC_URL'),
-      client_id: cid, client_secret: reqProp_('GOOGLE_CLIENT_SECRET') })
-  }, 'google_token');
-  var info = fetchJson_('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(tok.id_token),
-    { method: 'get' }, 'google_tokeninfo');
-  var issOk = info.iss === 'https://accounts.google.com' || info.iss === 'accounts.google.com';
-  if (!info.sub || info.aud !== cid || !issOk || info.nonce !== nonce) throw err_('LoginFailed', 'google id_token claims');
-  if (String(info.email_verified) !== 'true') throw err_('LoginFailed', 'email not verified');
-  return { provider: 'GOOGLE', key: 'google_sub', id: info.sub, email: String(info.email || '').toLowerCase(),
-    name: info.name || info.email || '', line_friend: '' };
-}
-
 /** UrlFetch → parsed JSON; any non-2xx = LoginFailed (status only is logged, never the body). */
 function fetchJson_(url, opt, label) {
   opt.muteHttpExceptions = true;
@@ -144,71 +123,36 @@ function fetchJson_(url, opt, label) {
 /* ======================= users ======================= */
 
 /**
- * Upsert the USERS row for this identity. Caller holds the script lock.
- * Rules (tp 2026-12-06): Google login whose verified email is in ADMIN_EMAILS
- * → ADMIN/ACTIVE. Valid invite → invite role + company, PENDING. No invite →
- * PENDING with empty role. ADMIN alone approves (Day 2).
- * Returns {user, outcome, notify|null}.
+ * Upsert the USERS row for this LINE identity. Caller holds the script lock.
+ * New user → status NEW, role '' (Register view). Returning user keeps status/role.
+ * A tombstoned (deleted) user cannot log in. Returns {user, outcome, notify|null}.
  */
 function upsertUser_(ident, pending) {
   var t = readTab_('USERS'), C = COL_('USERS'), v = t.values, now = nowIso_();
-  var i = findRow_(v, C[ident.key], ident.id);
-  var isAdminEmail = ident.provider === 'GOOGLE' && ident.email && adminEmails_().indexOf(ident.email) !== -1;
-  var u, outcome, notify = null, isNew = i === -1;
+  var i = findRow_(v, C.line_user_id, ident.id);
+  var u, outcome, isNew = i === -1;
 
   if (isNew) {
     u = objFrom_('USERS', rowFrom_('USERS', {}));
-    u.user_id = uuid_(); u.auth_provider = ident.provider; u.created_at = now;
-    u[ident.key] = ident.id; u.status = 'PENDING'; u.role = '';
-    u.notify_pref = ident.provider === 'LINE' ? 'LINE' : 'EMAIL';
+    u.user_id = uuid_(); u.created_at = now; u.line_user_id = ident.id;
+    u.status = 'NEW'; u.role = ''; u.notify_pref = 'LINE';
+    outcome = 'new';
   } else {
     u = objFrom_('USERS', v[i]);
+    if (isDeleted_(u)) throw err_('LoginFailed', 'user deleted');
+    outcome = 'returning';
   }
   u.display_name = ident.name || u.display_name;
-  if (ident.email) u.email = ident.email;
-  if (ident.provider === 'LINE' && ident.line_friend !== null) u.line_friend = ident.line_friend ? 'TRUE' : 'FALSE';
-
-  if (isAdminEmail && u.status !== 'DISABLED' && !(u.role === 'ADMIN' && u.status === 'ACTIVE')) {
-    u.role = 'ADMIN'; u.status = 'ACTIVE'; u.approved_by = 'ADMIN_EMAILS';
-    outcome = 'admin_bootstrap';
-    notify = { event: 'admin_first_login', text: 'PhotoRpt: ADMIN signed in for the first time\n' + u.display_name + ' <' + u.email + '>' };
-  } else if (u.status === 'PENDING' && !u.role && pending && pending.c && pending.k) {
-    var inv = consumeInvite_(pending.c, pending.k);
-    if (inv) { u.role = inv.role; u.company_id = inv.company_id; outcome = 'invite_applied'; }
-    else outcome = isNew ? 'new_bad_invite' : 'bad_invite';
-  } else {
-    outcome = isNew ? 'new' : 'returning';
-  }
-
-  if (u.status === 'PENDING' && (isNew || outcome === 'invite_applied')) {
-    notify = { event: 'user_pending', text: 'PhotoRpt: new user waiting for approval\n' +
-      u.display_name + ' (' + ident.provider + ')\nrole: ' + (u.role || '— (no invite)') +
-      '\ncompany: ' + (u.company_id || '—') + (outcome.indexOf('bad_invite') !== -1 ? '\n⚠ invite link invalid/expired' : '') };
-  }
+  if (ident.line_friend !== null) u.line_friend = ident.line_friend ? 'TRUE' : 'FALSE';
 
   var row = rowFrom_('USERS', u);
   if (isNew) appendRows_('USERS', [row]); else writeRow_(t.sheet, i, row);
   CacheService.getScriptCache().remove('U_' + u.user_id);
-  return { user: u, outcome: outcome, notify: notify };
+  return { user: u, outcome: outcome, notify: null };
 }
 
-/** Valid INVITES row for (company_id, key) → {role, company_id} and use_count+1; else null. Lock held. */
-function consumeInvite_(c, k) {
-  var t = readTab_('INVITES'), C = COL_('INVITES'), v = t.values, now = new Date();
-  for (var i = 1; i < v.length; i++) {
-    var r = v[i];
-    if (String(r[C.company_id]) !== c || !safeEq_(String(r[C.invite_key]), k)) continue;
-    if (r[C.deleted] === true || String(r[C.deleted]).toUpperCase() === 'TRUE') return null;
-    /* blank = no expiry; unparsable = expired (fail closed) */
-    if (r[C.expires_at] && !(new Date(r[C.expires_at]).getTime() > now.getTime())) return null;
-    var max = Number(r[C.max_uses]) || 0, used = Number(r[C.use_count]) || 0;
-    if (max && used >= max) return null;
-    var role = String(r[C.role]);
-    if (ROLES.indexOf(role) === -1 || role === 'ADMIN') return null;
-    t.sheet.getRange(i + 1, C.use_count + 1).setValue(used + 1);
-    return { role: role, company_id: c };
-  }
-  return null;
+function isDeleted_(u) {
+  return u.deleted === true || String(u.deleted).toUpperCase() === 'TRUE';
 }
 
 function getUser_(userId) {
@@ -222,10 +166,152 @@ function getUser_(userId) {
   return u;
 }
 
+/** Strip the formula-guard apostrophe a text column may hand back. */
+function unq_(v) {
+  v = v == null ? '' : String(v);
+  return /^'[=+\-@]/.test(v) ? v.slice(1) : v;
+}
+
+/** COMPANIES.company_name for an id ('' if none). Memoized per execution. */
+function companyName_(id) {
+  if (!id) return '';
+  if (!companyName_._memo) {
+    var t = readTab_('COMPANIES'), C = COL_('COMPANIES'), m = {};
+    for (var i = 1; i < t.values.length; i++) m[String(t.values[i][C.company_id])] = String(t.values[i][C.company_name]);
+    companyName_._memo = m;
+  }
+  return companyName_._memo[String(id)] || '';
+}
+
 function publicUser_(u) {
-  return { user_id: u.user_id, auth_provider: u.auth_provider, display_name: u.display_name,
-    full_name: u.full_name, position: u.position, email: u.email, role: u.role, company_id: u.company_id,
+  return { user_id: u.user_id, display_name: unq_(u.display_name), full_name: unq_(u.full_name),
+    position: unq_(u.position), party: u.party, role: u.role, company_id: u.company_id,
+    company_name: companyName_(u.company_id), email: unq_(u.email), phone: unq_(u.phone),
     status: u.status, line_friend: String(u.line_friend).toUpperCase() === 'TRUE' };
+}
+
+/* ======================= registration (contract REV 04) ======================= */
+
+var PARTY_ROLE = { VENDOR: 'VENDOR', SINOPEC: 'CONTRACTOR', PTT_WTL: 'OWNER' };
+
+/** companyList(token, {party?}) → [{company_id, company_name, party}] ACTIVE, not deleted, by name. */
+function companyList(token, data) {
+  return api_(token, 'ANY', function (ctx) {
+    var party = data && data.party;
+    var role = null;
+    if (party != null && party !== '') {
+      if (!PARTY_ROLE.hasOwnProperty(party)) throw err_('BadRequest', 'party');
+      role = PARTY_ROLE[party];
+    }
+    var t = readTab_('COMPANIES'), C = COL_('COMPANIES'), out = [];
+    for (var i = 1; i < t.values.length; i++) {
+      var r = t.values[i];
+      if (!r[C.company_id] || String(r[C.status]) !== 'ACTIVE' || String(r[C.deleted]).toUpperCase() === 'TRUE') continue;
+      if (role && String(r[C.party]) !== role) continue;
+      out.push({ company_id: String(r[C.company_id]), company_name: String(r[C.company_name]), party: String(r[C.party]) });
+    }
+    out.sort(function (a, b) { return a.company_name < b.company_name ? -1 : (a.company_name > b.company_name ? 1 : 0); });
+    return out;
+  });
+}
+
+/**
+ * userRegister(token, {full_name, position, party, company_id, email, phone}) → publicUser_
+ * Session status NEW or PENDING only (else Forbidden). Invalid carries detail = first bad field.
+ */
+function userRegister(token, data) {
+  var notify = null;
+  var res = api_(token, 'ANY', function (ctx) {
+    if (ctx.user.status !== 'NEW' && ctx.user.status !== 'PENDING') throw err_('Forbidden', 'status');
+    var d = data || {};
+    var saved = withLock_(function () {
+      var t = readTab_('USERS'), C = COL_('USERS');
+      var i = findRow_(t.values, C.user_id, ctx.user.user_id);
+      if (i === -1) throw err_('NoSession', 'user gone');
+      var u = objFrom_('USERS', t.values[i]);           /* fresh row: the cache can be 60 s stale */
+      if (u.status !== 'NEW' && u.status !== 'PENDING') throw err_('Forbidden', 'status');
+      var f = validateRegister_(d);
+      var wasNew = u.status === 'NEW';
+      u.full_name = f.full_name; u.position = f.position; u.party = PARTY_ROLE[f.party];
+      u.company_id = f.company_id; u.email = f.email; u.phone = f.phone;
+      u.status = 'PENDING';
+      if (wasNew) u.registered_at = nowIso_();
+      writeRow_(t.sheet, i, rowFrom_('USERS', u));
+      CacheService.getScriptCache().remove('U_' + u.user_id);
+      if (wasNew) {
+        notify = 'PhotoRpt: new user waiting for approval\n' + u.full_name + ' (' + u.position + ')\nparty: ' +
+          f.party + '\ncompany: ' + f.company_name + '\nemail: ' + u.email;
+      }
+      logEvent_(u.user_id, wasNew ? 'user_register' : 'user_register_edit', 'USER', u.user_id, { party: f.party, company_id: f.company_id });
+      return u;
+    }, 10000);
+    return publicUser_(saved);
+  });
+  if (notify) adminTelegram_('user_pending', notify);     /* outside the lock: UrlFetch is slow */
+  return res;
+}
+
+/** Trim + validate the register form; returns clean fields (+ company_name) or throws Invalid(field). */
+function validateRegister_(d) {
+  var order = ['full_name', 'position', 'party', 'company_id', 'email', 'phone'], f = {}, k;
+  for (var i = 0; i < order.length; i++) {
+    k = order[i];
+    var raw = d[k];
+    if (typeof raw !== 'string' && typeof raw !== 'number') throw err_('Invalid', k);
+    f[k] = String(raw).trim();
+    if (!f[k]) throw err_('Invalid', k);
+    if ((k === 'full_name' || k === 'position') && f[k].length > 100) throw err_('Invalid', k);
+    if (k === 'party' && !PARTY_ROLE.hasOwnProperty(f.party)) throw err_('Invalid', k);
+    if (k === 'company_id') {
+      var t = readTab_('COMPANIES'), C = COL_('COMPANIES'), j = findRow_(t.values, C.company_id, f.company_id), r = j === -1 ? null : t.values[j];
+      if (!r || String(r[C.status]) !== 'ACTIVE' || String(r[C.deleted]).toUpperCase() === 'TRUE' ||
+        String(r[C.party]) !== PARTY_ROLE[f.party]) throw err_('Invalid', k);
+      f.company_name = String(r[C.company_name]);
+    }
+    if (k === 'email') {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email)) throw err_('Invalid', k);
+      f.email = f.email.toLowerCase();
+    }
+    if (k === 'phone') {
+      f.phone = f.phone.replace(/[\s\-]/g, '');
+      if (!/^0\d{9}$/.test(f.phone) && !/^\+66\d{9}$/.test(f.phone)) throw err_('Invalid', k);
+      if (f.phone.charAt(0) === '+') f.phone = '0' + f.phone.slice(3);   /* always stored as 0XXXXXXXXX */
+    }
+  }
+  return f;
+}
+
+/**
+ * bootstrapAdmin() — Apps Script editor only (not an RPC). Promotes the single
+ * NEW/PENDING user whose email is in ADMIN_EMAILS to ADMIN/ACTIVE.
+ * Throws AdminExists / NoCandidate / MultipleCandidates; changes nothing then.
+ */
+function bootstrapAdmin() {
+  if (!isEditorCall_()) {
+    console.warn('bootstrapAdmin refused: not run by the script owner from the editor');
+    return;
+  }
+  withLock_(function () {
+    var t = readTab_('USERS'), C = COL_('USERS'), v = t.values, emails = adminEmails_(), cand = [], i;
+    for (i = 1; i < v.length; i++) {
+      var r = v[i];
+      if (isDeleted_({ deleted: r[C.deleted] })) continue;
+      if (String(r[C.role]) === 'ADMIN' && String(r[C.status]) === 'ACTIVE') throw err_('AdminExists');
+    }
+    for (i = 1; i < v.length; i++) {
+      var st = String(v[i][C.status]);
+      if (isDeleted_({ deleted: v[i][C.deleted] })) continue;
+      if ((st === 'NEW' || st === 'PENDING') && emails.indexOf(unq_(v[i][C.email]).toLowerCase()) !== -1) cand.push(i);
+    }
+    if (cand.length === 0) throw err_('NoCandidate');
+    if (cand.length > 1) throw err_('MultipleCandidates', String(cand.length));
+    var u = objFrom_('USERS', v[cand[0]]);
+    u.role = 'ADMIN'; u.status = 'ACTIVE'; u.approved_by = 'bootstrapAdmin'; u.approved_at = nowIso_();
+    writeRow_(t.sheet, cand[0], rowFrom_('USERS', u));
+    CacheService.getScriptCache().remove('U_' + u.user_id);
+    logEvent_('bootstrapAdmin', 'admin_bootstrap', 'USER', u.user_id, '');
+    Logger.log('bootstrapAdmin: ' + u.display_name + ' / ' + u.full_name + ' is now ADMIN');
+  }, 10000);
 }
 
 /* ======================= sessions ======================= */
@@ -295,7 +381,7 @@ function loadSession_(token) {
 function guard_(token, roles) {
   var s = loadSession_(token);
   var u = getUser_(s.userId);
-  if (!u) throw err_('NoSession', 'user gone');
+  if (!u || isDeleted_(u)) throw err_('NoSession', 'user gone');
   if (roles !== 'ANY') {
     if (u.status !== 'ACTIVE') throw err_('NotActive');
     if (roles && roles.indexOf(u.role) === -1) throw err_('Forbidden');

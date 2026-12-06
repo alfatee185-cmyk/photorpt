@@ -1,8 +1,8 @@
 // ═══════════════════════════════════════════════════════
 // FILE    : SheetConfig.gs
 // PROJECT : PhotoRpt — GAS Backend
-// REV     : 02
-// DATE    : 06/12/2026 08:15
+// REV     : 03
+// DATE    : 06/12/2026 12:00
 // AUTHOR  : tp
 // SUMMARY : Registry of every DB tab and its header row (spec v0.3 §5.3).
 //           Column indices are derived lazily by COL_(sheet) — never
@@ -12,6 +12,8 @@
 // REVISION HISTORY:
 // Rev 01 | 06/12/2026 08:20 | Initial creation: 21 tabs
 // Rev 02 | 06/12/2026 08:15 | TEXT_COLS map + applyTextFormat_ (ids kept as text)
+// Rev 03 | 06/12/2026 12:00 | T6 / contract REV 04: USERS schema (party, registered_at, approved_at,
+//        |                  | deleted; auth_provider + google_sub dropped), INVITES removed, status NEW
 // ═══════════════════════════════════════════════════════
 
 /* Top level holds only literals (file load order is unspecified). */
@@ -27,12 +29,11 @@ var HEADERS = {
     'decision', 'comment', 'sig_file_id', 'signed_at', 'lat', 'lon', 'content_hash_at_sign', 'voided_at'],
   RFI: ['rfi_id', 'rfi_no', 'rfi_title', 'image_file_id', 'ocr_raw', 'ocr_engine', 'source',
     'confirmed_by', 'created_at', 'deleted'],
-  USERS: ['user_id', 'auth_provider', 'google_sub', 'line_user_id', 'email', 'display_name', 'full_name',
-    'position', 'phone', 'role', 'company_id', 'status', 'line_friend', 'notify_pref', 'created_at', 'approved_by'],
+  USERS: ['user_id', 'line_user_id', 'display_name', 'full_name', 'position', 'party', 'role', 'company_id',
+    'email', 'phone', 'status', 'line_friend', 'notify_pref', 'created_at', 'registered_at', 'approved_at',
+    'approved_by', 'deleted'],
   COMPANIES: ['company_id', 'company_name', 'short_code', 'party', 'status', 'created_by', 'created_at', 'deleted'],
   SESSIONS: ['session_id', 'user_id', 'auth_provider', 'created_at', 'expires_at', 'last_seen_at', 'device_ua', 'revoked_at'],
-  INVITES: ['invite_id', 'company_id', 'role', 'invite_key', 'created_by', 'created_at', 'expires_at',
-    'max_uses', 'use_count', 'deleted'],
   MASTER_LOC: ['loc_code', 'loc_type', 'kp_m', 'name', 'lat', 'lon', 'source', 'active'],
   MASTER_PKG: ['system_package', 'discipline', 'subgroup', 'activity', 'source', 'active'],
   COUNTERS: ['counter_key', 'value', 'updated_at'],
@@ -46,7 +47,7 @@ var HEADERS = {
 
 /*
  * Columns that must stay text. Without this Sheets turns long digit strings
- * (google_sub, ~21 digits) into numbers and loses precision. Applied as number
+ * (line_user_id, phone) into numbers and loses precision. Applied as number
  * format '@' by applyTextFormat_, and rowFrom_ writes them as String().
  */
 var TEXT_COLS = {
@@ -54,10 +55,9 @@ var TEXT_COLS = {
   PHOTOS: ['photo_id', 'report_id', 'file_id', 'thumb_file_id'],
   SIGNATURES: ['sig_id', 'report_id', 'user_id', 'sig_file_id'],
   RFI: ['rfi_id', 'rfi_no', 'image_file_id'],
-  USERS: ['user_id', 'google_sub', 'line_user_id', 'phone', 'company_id'],
+  USERS: ['user_id', 'line_user_id', 'phone', 'company_id'],
   COMPANIES: ['company_id'],
   SESSIONS: ['session_id', 'user_id'],
-  INVITES: ['invite_id', 'company_id', 'invite_key'],
   COUNTERS: ['counter_key'],
   NOTIFY_LOG: ['notify_id', 'report_id'],
   EVENT_LOG: ['actor_user_id', 'entity_id'],
@@ -68,7 +68,7 @@ var TEXT_COLS = {
 
 /* Allowed enum values (validated server-side). */
 var ROLES = ['VENDOR', 'CONTRACTOR', 'OWNER', 'ADMIN', 'VIEWER'];
-var USER_STATUS = ['PENDING', 'ACTIVE', 'DISABLED'];
+var USER_STATUS = ['NEW', 'PENDING', 'ACTIVE', 'REJECTED', 'DISABLED'];
 
 /**
  * COL_('USERS').status → 0-based column index. Memoized per execution.
