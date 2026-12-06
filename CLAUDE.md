@@ -51,7 +51,7 @@ git     all git write commands; one commit per task; push once a remote exists
 ## done config
 
 ```
-drive_handoff_folder: 1jIf0bay3txaiziLd1ksXSh5y4HjGNg2Z   # My Drive / "5TP2C PhotoRpt - Handoff" (created 2026-12-06). Upload raw .md (no Google Doc conversion), name <file>_<YYYY-MM-DD>.md; same-day re-upload → _vN + supersedes: note
+drive_handoff_folder: 1jIf0bay3txaiziLd1ksXSh5y4HjGNg2Z   # My Drive / 5TP2C / PhotoRpt / "5TP2C PhotoRpt - Handoff" (created 2026-12-06; moved there with the Apps Script 2026-12-06). Upload raw .md (no Google Doc conversion), name <file>_<YYYY-MM-DD>.md; same-day re-upload → _vN + supersedes: note
 snapshot_section:     Status snapshot
 branch:               push current branch (main) to origin (GitHub photorpt repo)
 extra_steps:          node --check on src/*.gs before commit
@@ -61,11 +61,13 @@ extra_steps:          node --check on src/*.gs before commit
 
 _Overwritten in place at each `done`._
 
-- **Date:** 2026-12-06 (Day 1, Sun 6), session 02
-- **Phase:** Spec **v0.4** (LINE-only login + registration + ADMIN approval, named signers, watchers, LINE+email notify; D25–D33). Day 1 code reworked to contract REV 04, qa PASS offline. Live **blocked**: tp's LINE setup paused at step 7 (LINE Login channel); runSetup not run → `/exec` 403.
-- **Apps Script:** project "PhotoRpt" (tp's account, D17 pilot). One pinned deployment, now at **@3** ("v0.4 LINE-only 0fe5d1c"). ID/URL only in `.env` (`PHOTORPT_DEPLOYMENT_ID`, `PHOTORPT_EXEC_URL`). No GCP project needed; `clasp logs` unavailable (use the editor's Executions page).
-- **LINE:** provider `PhotoRpt`, OA `5tp.photo-rpt` with Messaging API (no webhook), token issued; Login channel not created yet.
-- **Code:** 15 files in `src/`. New RPCs `companyList`, `userRegister`; editor-only `bootstrapAdmin()`; views Register / Waiting / Not approved.
-- **Tests:** `node tools/es5check.js`, `node tests/verify_backend.js` (~160 ALL PASS), `tests/verify_client.py` (107/107), `tests/verify_day1.py` (live; not run yet).
+- **Date:** 2026-12-06 (Day 1, Sun 6), session 03
+- **Phase:** Spec **v0.4**. **LIVE**: setup complete, `?page=ping` 200 ok:true. tp = ADMIN (bootstrapAdmin). qa live `verify_day1.py` 28/28 PASS. Next: tp device gate, then plan v0.4 (needs Q5).
+- **Drive:** everything under `My Drive/5TP2C/PhotoRpt/` (Apps Script, Handoff folder, `_system/PhotoRpt-DB`, `reports`, `_rfi`). Script Property `ROOT_FOLDER_ID` points there; code uses IDs only, so moving the folder needs no change.
+- **Apps Script:** project "PhotoRpt" (tp's account, D17 pilot). One pinned deployment at **@3** ("v0.4 LINE-only 0fe5d1c"). ID/URL only in `.env` (`PHOTORPT_DEPLOYMENT_ID`, `PHOTORPT_EXEC_URL`). `clasp logs` unavailable (use the editor's Executions page).
+- **LINE:** provider `PhotoRpt`; OA `5tp.photo-rpt` (Messaging API, no webhook, Chat off); Login channel `PhotoRpt Login` Published, callback = EXEC_URL.
+- **DB:** COMPANIES = Sinopec, PTT, WTL + `TestVendor` (VENDOR). Telegram/Gemini props empty (notify → SKIPPED_NO_CONFIG).
+- **Code:** 15 files in `src/` (unchanged since @3).
+- **Tests:** `node tools/es5check.js`, `node tests/verify_backend.js` (~160), `tests/verify_client.py` (107), `tests/verify_day1.py` (live, 28/28).
 - **Contracts:** `docs/contracts/day1-interface.md` REV 04.
-- **Day 1 gate:** not started (needs live).
+- **Day 1 gate:** automated live PASS; device gate (tp) not started.

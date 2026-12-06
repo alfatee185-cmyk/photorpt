@@ -231,7 +231,7 @@ def check_rpc(frame):
         ("userRegister", ["", {}], noses),
         ("userRegister", [forged, {"full_name": "x"}], noses),
     ]
-    for label, (fn, args, good) in zip(labels, probes):
+    for label, (fn, args, good) in [(p[0] + "#" + str(i), p) for i, p in enumerate(probes)]:
         try:
             r = frame.evaluate(js, [fn, args]) or {}
             check("2r RPC " + label, good(r), "" if good(r) else "got ok=%s err=%s transport=%s" % (
