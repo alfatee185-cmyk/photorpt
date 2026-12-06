@@ -1,13 +1,14 @@
 <!--
   FILE    : ClientRpc.html
   PROJECT : PhotoRpt — HtmlService client
-  REV     : 01
-  DATE    : 06/12/2026 08:12
+  REV     : 02
+  DATE    : 06/12/2026 12:00
   AUTHOR  : tp
   SUMMARY : Token storage (localStorage with in-memory fallback), error banner,
             rpc() wrapper over google.script.run with 25 s timeout.
   REVISION HISTORY:
   Rev 01 | 06/12/2026 08:12 | Initial creation
+  Rev 02 | 06/12/2026 12:00 | Invalid is a form error, no banner
 -->
 <script>
 /* ---------- token storage ---------- */
@@ -91,7 +92,7 @@ function rpc(fn, data, cb) {
           if (res.err !== 'NotActive') Token.clear();
           if (onAuthError) onAuthError(res.err);
         }
-      } else {
+      } else if (res.err !== 'Invalid') {
         Banner.show(errText_(res.err, fn));
       }
     }

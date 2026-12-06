@@ -1,13 +1,14 @@
 <!--
   FILE    : ClientApp.html
   PROJECT : PhotoRpt — HtmlService client
-  REV     : 02
-  DATE    : 06/12/2026 08:14
+  REV     : 03
+  DATE    : 06/12/2026 12:00
   AUTHOR  : tp
-  SUMMARY : Boot sequence, view switching, Login / Pending / Home.
+  SUMMARY : Boot sequence, view switching, Login / Register / Waiting / Not approved / Home.
   REVISION HISTORY:
   Rev 01 | 06/12/2026 08:12 | Initial creation
   Rev 02 | 06/12/2026 08:14 | Spike buttons on every account view; Open-in-browser keeps pending params
+  Rev 03 | 06/12/2026 12:00 | T7 contract REV 04: LINE-only login, status routing via me(), Register/Waiting/Not approved views
 -->
 <script>
 var App = (function () {
@@ -23,10 +24,13 @@ var App = (function () {
   var user = null;
   var current = 'loading';
   var leaveHooks = {};
-  var links = {
-    L: { id: 'login-line', at: 0, busy: false },
-    G: { id: 'login-google', at: 0, busy: false }
-  };
+  var link = { at: 0, busy: false };
+  var PARTY_LABEL = { VENDOR: 'Vendor / Subcontractor', SINOPEC: 'Sinopec', PTT_WTL: 'PTT / WTL' };
+  var PARTY_NORM = { VENDOR: 'VENDOR', SINOPEC: 'SINOPEC', PTT_WTL: 'PTT_WTL', CONTRACTOR: 'SINOPEC', OWNER: 'PTT_WTL' };
+  var REG_FIELDS = ['full_name', 'position', 'party', 'company_id', 'email', 'phone'];
+  var listSeq = 0;
+  var saving = false;
+  /* kept for ClientSpikes diagnostics only */
   var inLine = navigator.userAgent.indexOf(' Line/') !== -1;
 
   function el(id) { return document.getElementById(id); }
@@ -41,30 +45,31 @@ var App = (function () {
   }
 
   /* ---------- login ---------- */
-  function setLink(p, url) {
-    var a = el(links[p].id);
+  function setLink(url) {
+    var a = el('login-line');
     if (url) {
       a.setAttribute('href', url);
       a.setAttribute('aria-disabled', 'false');
       a.classList.remove('disabled');
-      links[p].at = Date.now();
+      link.at = Date.now();
     } else {
       a.removeAttribute('href');
       a.setAttribute('aria-disabled', 'true');
       a.classList.add('disabled');
-      links[p].at = 0;
+      link.at = 0;
     }
   }
 
-  function fetchLink(p) {
-    if (links[p].busy) return;
-    links[p].busy = true;
-    rpc('authStart', { provider: p, pending: BOOT.pending || {} }, function (res) {
-      links[p].busy = false;
+  function fetchLink() {
+    var pend = BOOT.pending || {};
+    if (link.busy) return;
+    link.busy = true;
+    rpc('authStart', { pending: { r: pend.r, q: pend.q } }, function (res) {
+      link.busy = false;
       if (res.ok && res.data && res.data.url) {
-        setLink(p, res.data.url);
+        setLink(res.data.url);
       } else {
-        if (Date.now() - links[p].at > LOGIN_STALE_MS) setLink(p, '');
+        if (Date.now() - link.at > LOGIN_STALE_MS) setLink('');
         el('login-retry').hidden = false;
       }
     });
@@ -73,53 +78,34 @@ var App = (function () {
   function refreshLinks() {
     if (current !== 'login') return;
     el('login-retry').hidden = true;
-    fetchLink('L');
-    if (!inLine) fetchLink('G');
+    fetchLink();
   }
 
   /* Timers are throttled in background tabs, so re-check age on return. */
   function checkLinkAge() {
-    var p;
     if (current !== 'login' || document.hidden) return;
-    for (p in links) {
-      if (!links.hasOwnProperty(p) || (p === 'G' && inLine)) continue;
-      if (Date.now() - links[p].at > LOGIN_REFRESH_MS) {
-        if (Date.now() - links[p].at > LOGIN_STALE_MS) setLink(p, '');
-        fetchLink(p);
-      }
+    if (Date.now() - link.at > LOGIN_REFRESH_MS) {
+      if (Date.now() - link.at > LOGIN_STALE_MS) setLink('');
+      fetchLink();
     }
-  }
-
-  /* Keeps a pending invite or QR link across the jump to the system browser. */
-  function externalUrl() {
-    var p = BOOT.pending || {};
-    var url = BOOT.exec_url + '?openExternalBrowser=1';
-    if (p.r && p.q) url += '&r=' + encodeURIComponent(p.r) + '&q=' + encodeURIComponent(p.q);
-    else if (p.c && p.k) url += '&page=join&co=' + encodeURIComponent(p.c) + '&k=' + encodeURIComponent(p.k);
-    return url;
   }
 
   function showLogin(msg) {
     user = null;
     el('login-msg').textContent = msg || '';
     el('login-msg').hidden = !msg;
-    el('login-google').hidden = inLine;
-    el('login-inline').hidden = !inLine;
-    if (inLine) {
-      if (BOOT.exec_url) el('login-external').setAttribute('href', externalUrl());
-      else el('login-external').hidden = true;
-    }
     show('login');
     checkLinkAge();
   }
 
-  /* ---------- pending / home ---------- */
-  function showPending() {
-    var u = user || {};
-    el('pending-title').textContent = u.status === 'DISABLED' ? 'Account disabled' : 'Waiting for admin approval';
-    el('pending-name').textContent = u.display_name || '';
-    el('pending-role').textContent = u.role || 'no invite';
-    show('pending');
+  /* ---------- shared helpers ---------- */
+  function partyOf(u) {
+    return PARTY_NORM[u.party] || PARTY_NORM[u.role] || '';
+  }
+
+  function partyLabel(u) {
+    var p = partyOf(u);
+    return p ? PARTY_LABEL[p] : '';
   }
 
   function addRow(dl, label, value) {
@@ -135,22 +121,192 @@ var App = (function () {
     var dl = el('me-card');
     var u = user || {};
     dl.innerHTML = '';
-    addRow(dl, 'Name', u.display_name);
     addRow(dl, 'Full name', u.full_name);
     addRow(dl, 'Position', u.position);
-    addRow(dl, 'Email', u.email);
-    addRow(dl, 'Role', u.role);
-    addRow(dl, 'Company', u.company_id);
-    addRow(dl, 'Login via', u.auth_provider);
-    addRow(dl, 'Status', u.status);
-    if (u.auth_provider === 'LINE') addRow(dl, 'LINE friend', u.line_friend ? 'yes' : 'no');
+    addRow(dl, 'Party', partyLabel(u));
+    addRow(dl, 'Company', u.company_name);
     show('home');
   }
 
+  function showWaiting() {
+    var dl = el('waiting-card');
+    var u = user || {};
+    dl.innerHTML = '';
+    addRow(dl, 'Full name', u.full_name);
+    addRow(dl, 'Position', u.position);
+    addRow(dl, 'Party', partyLabel(u));
+    addRow(dl, 'Company', u.company_name);
+    addRow(dl, 'Email', u.email);
+    addRow(dl, 'Phone', u.phone);
+    show('waiting');
+  }
+
+  function showRejected() {
+    var u = user || {};
+    el('rejected-msg').textContent = u.status === 'DISABLED'
+      ? 'Your account is disabled. Contact the admin.'
+      : 'Your registration was not approved. Contact the admin.';
+    show('rejected');
+  }
+
+  /* ---------- register ---------- */
+  function fieldVal(id) { return el(id).value.replace(/^\s+|\s+$/g, ''); }
+
+  function getParty() {
+    var r = document.querySelectorAll('input[name=reg-party]');
+    var i;
+    for (i = 0; i < r.length; i++) if (r[i].checked) return r[i].value;
+    return '';
+  }
+
+  function setFieldError(name, msg) {
+    var box = el('e-' + name);
+    box.textContent = msg || '';
+    box.hidden = !msg;
+    if (msg) el('f-' + name).classList.add('bad');
+    else el('f-' + name).classList.remove('bad');
+  }
+
+  function clearErrors() {
+    var i;
+    for (i = 0; i < REG_FIELDS.length; i++) setFieldError(REG_FIELDS[i], '');
+  }
+
+  function scrollToField(name) {
+    var f = el('f-' + name);
+    if (f && f.scrollIntoView) f.scrollIntoView();
+  }
+
+  function fillCompanies(list, selectedId) {
+    var sel = el('reg-company');
+    var i;
+    var o = document.createElement('option');
+    sel.innerHTML = '';
+    o.value = '';
+    o.textContent = list.length ? 'Select company' : 'No companies';
+    sel.appendChild(o);
+    for (i = 0; i < list.length; i++) {
+      o = document.createElement('option');
+      o.value = list[i].company_id;
+      o.textContent = list[i].company_name;
+      sel.appendChild(o);
+    }
+    if (selectedId) sel.value = selectedId;
+  }
+
+  function loadCompanies(party, selectedId) {
+    var seq = ++listSeq;
+    fillCompanies([], '');
+    el('reg-company-note').hidden = true;
+    if (!party) return;
+    el('reg-company').disabled = true;
+    rpc('companyList', { party: party }, function (res) {
+      if (seq !== listSeq) return;
+      el('reg-company').disabled = false;
+      if (res.ok && res.data) {
+        fillCompanies(res.data, selectedId);
+        el('reg-company-note').hidden = res.data.length > 0;
+      }
+    });
+  }
+
+  function setSaving(on) {
+    saving = on;
+    el('reg-submit').disabled = on;
+    el('reg-submit').textContent = on ? 'Saving…' : 'Submit';
+  }
+
+  function showRegister(prefill) {
+    var u = prefill || {};
+    var p = partyOf(u);
+    var r = document.querySelectorAll('input[name=reg-party]');
+    var i;
+    clearErrors();
+    setSaving(false);
+    el('reg-full_name').value = u.full_name || '';
+    el('reg-position').value = u.position || '';
+    el('reg-email').value = u.email || '';
+    el('reg-phone').value = u.phone || '';
+    for (i = 0; i < r.length; i++) r[i].checked = r[i].value === p;
+    loadCompanies(p, u.company_id || '');
+    show('register');
+  }
+
+  function validateRegister(v) {
+    var errs = {};
+    if (!v.full_name) errs.full_name = 'Enter your full name.';
+    else if (v.full_name.length > 100) errs.full_name = 'Max 100 characters.';
+    if (!v.position) errs.position = 'Enter your position.';
+    else if (v.position.length > 100) errs.position = 'Max 100 characters.';
+    if (!v.party) errs.party = 'Choose a party.';
+    if (!v.company_id) errs.company_id = 'Choose a company.';
+    if (!v.email) errs.email = 'Enter your email.';
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email)) errs.email = 'Enter a valid email.';
+    if (!v.phone) errs.phone = 'Enter your phone number.';
+    else if (!/^0\d{9}$/.test(v.phone) && !/^\+66\d{9}$/.test(v.phone)) errs.phone = 'Use 0812345678 or +66812345678.';
+    return errs;
+  }
+
+  function onRegisterResult(res) {
+    var f;
+    setSaving(false);
+    if (res.ok && res.data) {
+      user = res.data;
+      route(user);
+    } else if (res.err === 'Invalid') {
+      f = res.detail && el('e-' + res.detail) ? res.detail : '';
+      if (f) {
+        setFieldError(f, 'Please check this field.');
+        scrollToField(f);
+      } else {
+        Banner.show('Some details are not valid. Check the form.');
+      }
+    } else if (res.err === 'Forbidden') {
+      Banner.show('You cannot edit your registration now.');
+      fetchMe();
+    }
+  }
+
+  function submitRegister(ev) {
+    var v;
+    var errs;
+    var i;
+    var first = '';
+    if (ev && ev.preventDefault) ev.preventDefault();
+    if (saving) return false;
+    v = {
+      full_name: fieldVal('reg-full_name'),
+      position: fieldVal('reg-position'),
+      party: getParty(),
+      company_id: el('reg-company').value,
+      email: fieldVal('reg-email'),
+      phone: fieldVal('reg-phone').replace(/[\s-]/g, '')
+    };
+    errs = validateRegister(v);
+    clearErrors();
+    for (i = 0; i < REG_FIELDS.length; i++) {
+      if (errs[REG_FIELDS[i]]) {
+        setFieldError(REG_FIELDS[i], errs[REG_FIELDS[i]]);
+        if (!first) first = REG_FIELDS[i];
+      }
+    }
+    if (first) {
+      scrollToField(first);
+      return false;
+    }
+    Banner.hide();
+    setSaving(true);
+    rpc('userRegister', v, onRegisterResult);
+    return false;
+  }
+
   function route(u) {
+    var st = u ? u.status : '';
     user = u;
-    if (u && u.status === 'ACTIVE') showHome();
-    else showPending();
+    if (st === 'ACTIVE') showHome();
+    else if (st === 'PENDING') showWaiting();
+    else if (st === 'REJECTED' || st === 'DISABLED') showRejected();
+    else showRegister(u);
   }
 
   function goHome() {
@@ -185,7 +341,7 @@ var App = (function () {
 
   function authError(err) {
     if (err === 'NotActive') {
-      showPending();
+      fetchMe();
       return;
     }
     showLogin(err === 'SessionExpired' ? 'Your session expired, log in again.' : 'Please log in.');
@@ -211,8 +367,13 @@ var App = (function () {
     el('banner-close').onclick = Banner.hide;
     el('loading-retry').onclick = function () { Banner.hide(); fetchMe(); };
     el('login-retry').onclick = function () { Banner.hide(); refreshLinks(); };
-    el('pending-check').onclick = fetchMe;
-    el('pending-logout').onclick = function () { logout(this); };
+    el('waiting-check').onclick = fetchMe;
+    el('waiting-edit').onclick = function () { showRegister(user); };
+    el('waiting-logout').onclick = function () { logout(this); };
+    el('rejected-logout').onclick = function () { logout(this); };
+    el('reg-logout').onclick = function () { logout(this); };
+    el('reg-form').onsubmit = submitRegister;
+    onClickAll('input[name=reg-party]', function () { setFieldError('party', ''); loadCompanies(this.value, ''); });
     el('home-logout').onclick = function () { logout(this); };
     onClickAll('.open-s1', function () { Spikes.openS1(); });
     onClickAll('.open-s7', function () { Spikes.openS7(); });

@@ -1,12 +1,13 @@
 <!--
   FILE    : Css.html
   PROJECT : PhotoRpt — HtmlService client
-  REV     : 01
-  DATE    : 06/12/2026 08:12
+  REV     : 02
+  DATE    : 06/12/2026 12:00
   AUTHOR  : tp
   SUMMARY : Phone-first styles. Tap targets 48px. Works from 320px to desktop.
   REVISION HISTORY:
   Rev 01 | 06/12/2026 08:12 | Initial creation
+  Rev 02 | 06/12/2026 12:00 | Form field, radio and input styles for Register
 -->
 <style>
   * { box-sizing: border-box; }
@@ -81,4 +82,13 @@
   img.thumb { display: block; max-width: 100%; max-height: 220px; border-radius: 8px; margin: 0 0 8px; }
   .file-hidden { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
   .err { color: #b3261e; font-weight: 600; overflow-wrap: anywhere; }
+  .field { border: 0; padding: 0; margin: 0 0 14px; min-width: 0; }
+  .field label, .field legend { display: block; font-weight: 600; margin: 0 0 4px; padding: 0; }
+  .field input[type=text], .field input[type=email], .field input[type=tel], .field select {
+    display: block; width: 100%; min-height: 48px; padding: 10px 12px; font: inherit;
+    color: inherit; background: #fff; border: 1px solid #b6c0c9; border-radius: 8px;
+  }
+  .field.bad input, .field.bad select { border-color: #b3261e; }
+  .field label.radio { display: flex; align-items: center; min-height: 48px; font-weight: 400; }
+  .field label.radio input { width: 22px; height: 22px; margin: 0 10px 0 0; }
 </style>

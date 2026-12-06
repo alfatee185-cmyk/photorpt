@@ -1,14 +1,15 @@
 <!--
   FILE    : App.html
   PROJECT : PhotoRpt — HtmlService client
-  REV     : 02
-  DATE    : 06/12/2026 08:14
+  REV     : 03
+  DATE    : 06/12/2026 12:00
   AUTHOR  : tp
-  SUMMARY : App shell: BOOT object, error banner, Loading / Login / Pending /
-            Home views, pulls in Css + client partials.
+  SUMMARY : App shell: BOOT object, error banner, Loading / Login / Register /
+            Waiting / Not approved / Home views, pulls in Css + client partials.
   REVISION HISTORY:
   Rev 01 | 06/12/2026 08:13 | Initial creation
   Rev 02 | 06/12/2026 08:14 | Spike S1/S7 buttons on Login, Pending and Home (contract REV 03)
+  Rev 03 | 06/12/2026 12:00 | T7 contract REV 04: LINE-only Login, Register, Waiting, Not approved views
 -->
 <!DOCTYPE html>
 <html lang="en">
@@ -34,28 +35,72 @@
     <h1>Sign in</h1>
     <p id="login-msg" class="notice" hidden></p>
     <a id="login-line" class="btn btn-line disabled" target="_top" aria-disabled="true">Log in with LINE</a>
-    <a id="login-google" class="btn disabled" target="_top" aria-disabled="true">Log in with Google</a>
-    <div id="login-inline" hidden>
-      <p class="muted">Google login does not work inside LINE.</p>
-      <a id="login-external" class="btn" target="_top">Open in browser</a>
-    </div>
-    <button type="button" id="login-retry" class="btn btn-quiet" hidden>Reload login buttons</button>
+    <button type="button" id="login-retry" class="btn btn-quiet" hidden>Reload login button</button>
     <p class="muted">Device tests</p>
     <button type="button" class="btn open-s1">Spike S1: camera + GPS</button>
     <button type="button" class="btn open-s7">Spike S7: storage</button>
   </section>
 
-  <section id="view-pending" class="view" hidden>
-    <h1 id="pending-title">Waiting for admin approval</h1>
-    <dl class="kv">
-      <dt>Name</dt><dd id="pending-name"></dd>
-      <dt>Role</dt><dd id="pending-role"></dd>
-    </dl>
-    <button type="button" id="pending-check" class="btn btn-primary">Check again</button>
-    <button type="button" id="pending-logout" class="btn btn-quiet">Log out</button>
+  <section id="view-register" class="view" hidden>
+    <h1>Register</h1>
+    <p class="muted">Fill in your details. An admin will approve your account.</p>
+    <form id="reg-form" novalidate>
+      <div class="field" id="f-full_name">
+        <label for="reg-full_name">Full name</label>
+        <input type="text" id="reg-full_name" maxlength="100" autocomplete="name">
+        <div class="err" id="e-full_name" hidden></div>
+      </div>
+      <div class="field" id="f-position">
+        <label for="reg-position">Position</label>
+        <input type="text" id="reg-position" maxlength="100">
+        <div class="err" id="e-position" hidden></div>
+      </div>
+      <fieldset class="field" id="f-party">
+        <legend>Party</legend>
+        <label class="radio"><input type="radio" name="reg-party" value="VENDOR"> Vendor / Subcontractor</label>
+        <label class="radio"><input type="radio" name="reg-party" value="SINOPEC"> Sinopec</label>
+        <label class="radio"><input type="radio" name="reg-party" value="PTT_WTL"> PTT / WTL</label>
+        <div class="err" id="e-party" hidden></div>
+      </fieldset>
+      <div class="field" id="f-company_id">
+        <label for="reg-company">Company</label>
+        <select id="reg-company"></select>
+        <div class="muted" id="reg-company-note" hidden>Company not listed? Contact admin.</div>
+        <div class="err" id="e-company_id" hidden></div>
+      </div>
+      <div class="field" id="f-email">
+        <label for="reg-email">Email</label>
+        <input type="email" id="reg-email" autocomplete="email">
+        <div class="err" id="e-email" hidden></div>
+      </div>
+      <div class="field" id="f-phone">
+        <label for="reg-phone">Phone</label>
+        <input type="tel" id="reg-phone" autocomplete="tel" placeholder="0812345678">
+        <div class="err" id="e-phone" hidden></div>
+      </div>
+      <button type="submit" id="reg-submit" class="btn btn-primary">Submit</button>
+    </form>
+    <button type="button" id="reg-logout" class="btn btn-quiet">Log out</button>
     <p class="muted">Device tests</p>
     <button type="button" class="btn open-s1">Spike S1: camera + GPS</button>
     <button type="button" class="btn open-s7">Spike S7: storage</button>
+  </section>
+
+  <section id="view-waiting" class="view" hidden>
+    <h1>Waiting for admin approval</h1>
+    <div class="card"><dl id="waiting-card" class="kv"></dl></div>
+    <button type="button" id="waiting-check" class="btn btn-primary">Check again</button>
+    <button type="button" id="waiting-edit" class="btn">Edit</button>
+    <button type="button" id="waiting-logout" class="btn btn-quiet">Log out</button>
+    <p class="muted">Device tests</p>
+    <button type="button" class="btn open-s1">Spike S1: camera + GPS</button>
+    <button type="button" class="btn open-s7">Spike S7: storage</button>
+  </section>
+
+  <section id="view-rejected" class="view" hidden>
+    <h1>Not approved</h1>
+    <p id="rejected-msg" class="notice">Your account is not approved. Contact the admin.</p>
+    <button type="button" id="rejected-logout" class="btn btn-quiet">Log out</button>
   </section>
 
   <section id="view-home" class="view" hidden>
