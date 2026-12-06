@@ -1,0 +1,244 @@
+<!--
+  FILE    : ClientApp.html
+  PROJECT : PhotoRpt — HtmlService client
+  REV     : 02
+  DATE    : 06/12/2026 08:14
+  AUTHOR  : tp
+  SUMMARY : Boot sequence, view switching, Login / Pending / Home.
+  REVISION HISTORY:
+  Rev 01 | 06/12/2026 08:12 | Initial creation
+  Rev 02 | 06/12/2026 08:14 | Spike buttons on every account view; Open-in-browser keeps pending params
+-->
+<script>
+var App = (function () {
+  var LOGIN_REFRESH_MS = 8 * 60 * 1000;
+  var LOGIN_STALE_MS = 9.5 * 60 * 1000; /* state TTL is 10 min */
+  var LOGIN_ERRORS = {
+    LoginExpired: 'Login link expired, try again.',
+    LoginCancelled: 'Login was cancelled.',
+    LoginFailed: 'Login failed. Try again.',
+    ServerError: 'Login failed because of a server error. Try again.'
+  };
+
+  var user = null;
+  var current = 'loading';
+  var leaveHooks = {};
+  var links = {
+    L: { id: 'login-line', at: 0, busy: false },
+    G: { id: 'login-google', at: 0, busy: false }
+  };
+  var inLine = navigator.userAgent.indexOf(' Line/') !== -1;
+
+  function el(id) { return document.getElementById(id); }
+
+  function show(name) {
+    var views = document.querySelectorAll('.view');
+    var i;
+    if (name !== current && leaveHooks[current]) leaveHooks[current]();
+    current = name;
+    for (i = 0; i < views.length; i++) views[i].hidden = views[i].id !== 'view-' + name;
+    window.scrollTo(0, 0);
+  }
+
+  /* ---------- login ---------- */
+  function setLink(p, url) {
+    var a = el(links[p].id);
+    if (url) {
+      a.setAttribute('href', url);
+      a.setAttribute('aria-disabled', 'false');
+      a.classList.remove('disabled');
+      links[p].at = Date.now();
+    } else {
+      a.removeAttribute('href');
+      a.setAttribute('aria-disabled', 'true');
+      a.classList.add('disabled');
+      links[p].at = 0;
+    }
+  }
+
+  function fetchLink(p) {
+    if (links[p].busy) return;
+    links[p].busy = true;
+    rpc('authStart', { provider: p, pending: BOOT.pending || {} }, function (res) {
+      links[p].busy = false;
+      if (res.ok && res.data && res.data.url) {
+        setLink(p, res.data.url);
+      } else {
+        if (Date.now() - links[p].at > LOGIN_STALE_MS) setLink(p, '');
+        el('login-retry').hidden = false;
+      }
+    });
+  }
+
+  function refreshLinks() {
+    if (current !== 'login') return;
+    el('login-retry').hidden = true;
+    fetchLink('L');
+    if (!inLine) fetchLink('G');
+  }
+
+  /* Timers are throttled in background tabs, so re-check age on return. */
+  function checkLinkAge() {
+    var p;
+    if (current !== 'login' || document.hidden) return;
+    for (p in links) {
+      if (!links.hasOwnProperty(p) || (p === 'G' && inLine)) continue;
+      if (Date.now() - links[p].at > LOGIN_REFRESH_MS) {
+        if (Date.now() - links[p].at > LOGIN_STALE_MS) setLink(p, '');
+        fetchLink(p);
+      }
+    }
+  }
+
+  /* Keeps a pending invite or QR link across the jump to the system browser. */
+  function externalUrl() {
+    var p = BOOT.pending || {};
+    var url = BOOT.exec_url + '?openExternalBrowser=1';
+    if (p.r && p.q) url += '&r=' + encodeURIComponent(p.r) + '&q=' + encodeURIComponent(p.q);
+    else if (p.c && p.k) url += '&page=join&co=' + encodeURIComponent(p.c) + '&k=' + encodeURIComponent(p.k);
+    return url;
+  }
+
+  function showLogin(msg) {
+    user = null;
+    el('login-msg').textContent = msg || '';
+    el('login-msg').hidden = !msg;
+    el('login-google').hidden = inLine;
+    el('login-inline').hidden = !inLine;
+    if (inLine) {
+      if (BOOT.exec_url) el('login-external').setAttribute('href', externalUrl());
+      else el('login-external').hidden = true;
+    }
+    show('login');
+    checkLinkAge();
+  }
+
+  /* ---------- pending / home ---------- */
+  function showPending() {
+    var u = user || {};
+    el('pending-title').textContent = u.status === 'DISABLED' ? 'Account disabled' : 'Waiting for admin approval';
+    el('pending-name').textContent = u.display_name || '';
+    el('pending-role').textContent = u.role || 'no invite';
+    show('pending');
+  }
+
+  function addRow(dl, label, value) {
+    var dt = document.createElement('dt');
+    var dd = document.createElement('dd');
+    dt.textContent = label;
+    dd.textContent = value === '' || value === null || value === undefined ? '-' : String(value);
+    dl.appendChild(dt);
+    dl.appendChild(dd);
+  }
+
+  function showHome() {
+    var dl = el('me-card');
+    var u = user || {};
+    dl.innerHTML = '';
+    addRow(dl, 'Name', u.display_name);
+    addRow(dl, 'Full name', u.full_name);
+    addRow(dl, 'Position', u.position);
+    addRow(dl, 'Email', u.email);
+    addRow(dl, 'Role', u.role);
+    addRow(dl, 'Company', u.company_id);
+    addRow(dl, 'Login via', u.auth_provider);
+    addRow(dl, 'Status', u.status);
+    if (u.auth_provider === 'LINE') addRow(dl, 'LINE friend', u.line_friend ? 'yes' : 'no');
+    show('home');
+  }
+
+  function route(u) {
+    user = u;
+    if (u && u.status === 'ACTIVE') showHome();
+    else showPending();
+  }
+
+  function goHome() {
+    if (!Token.get()) showLogin('');
+    else if (user) route(user);
+    else fetchMe();
+  }
+
+  function fetchMe() {
+    el('loading-text').textContent = 'Loading…';
+    el('loading-retry').hidden = true;
+    show('loading');
+    rpc('me', {}, function (res) {
+      if (res.ok && res.data) {
+        Banner.hide();
+        route(res.data);
+      } else if (current === 'loading') {
+        el('loading-text').textContent = 'Could not load your account.';
+        el('loading-retry').hidden = false;
+      }
+    });
+  }
+
+  function logout(btn) {
+    btn.disabled = true;
+    rpc('logout', {}, function () {
+      btn.disabled = false;
+      Token.clear();
+      showLogin('You are logged out.');
+    });
+  }
+
+  function authError(err) {
+    if (err === 'NotActive') {
+      showPending();
+      return;
+    }
+    showLogin(err === 'SessionExpired' ? 'Your session expired, log in again.' : 'Please log in.');
+  }
+
+  /* Drop ?code=&state= from the top window URL. */
+  function cleanTopUrl() {
+    try {
+      google.script.history.replace(null, {}, '');
+    } catch (e) {
+      if (window.console) console.log('history.replace unavailable: ' + e.message);
+    }
+  }
+
+  function onClickAll(selector, fn) {
+    var nodes = document.querySelectorAll(selector);
+    var i;
+    for (i = 0; i < nodes.length; i++) nodes[i].onclick = fn;
+  }
+
+  function start() {
+    onAuthError = authError;
+    el('banner-close').onclick = Banner.hide;
+    el('loading-retry').onclick = function () { Banner.hide(); fetchMe(); };
+    el('login-retry').onclick = function () { Banner.hide(); refreshLinks(); };
+    el('pending-check').onclick = fetchMe;
+    el('pending-logout').onclick = function () { logout(this); };
+    el('home-logout').onclick = function () { logout(this); };
+    onClickAll('.open-s1', function () { Spikes.openS1(); });
+    onClickAll('.open-s7', function () { Spikes.openS7(); });
+    document.addEventListener('visibilitychange', checkLinkAge);
+    window.addEventListener('pageshow', checkLinkAge);
+    setInterval(refreshLinks, LOGIN_REFRESH_MS);
+
+    if (BOOT.token) {
+      Token.set(BOOT.token);
+      cleanTopUrl();
+      if (BOOT.user) route(BOOT.user);
+      else fetchMe();
+      return;
+    }
+    if (BOOT.login_error) cleanTopUrl();
+    if (Token.get()) fetchMe();
+    else showLogin(BOOT.login_error ? (LOGIN_ERRORS[BOOT.login_error] || LOGIN_ERRORS.LoginFailed) : '');
+  }
+
+  window.addEventListener('load', start);
+
+  return {
+    show: show,
+    goHome: goHome,
+    inLine: inLine,
+    onLeave: function (name, fn) { leaveHooks[name] = fn; }
+  };
+}());
+</script>

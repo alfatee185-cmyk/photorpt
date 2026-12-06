@@ -1,0 +1,438 @@
+<!--
+  FILE    : ClientSpikes.html
+  PROJECT : PhotoRpt — HtmlService client
+  REV     : 03
+  DATE    : 06/12/2026 08:17
+  AUTHOR  : tp
+  SUMMARY : Day 1 spike views. S1 = camera + GPS in the sandbox iframe.
+            S7 = localStorage persistence in the sandbox iframe.
+  REVISION HISTORY:
+  Rev 01 | 06/12/2026 08:12 | Initial creation
+  Rev 02 | 06/12/2026 08:14 | getUserMedia ideal 1920x1080; report actual track resolution
+  Rev 03 | 06/12/2026 08:17 | Clear stale GPS error after a later successful fix
+-->
+<section id="view-s1" class="view" hidden>
+  <button type="button" id="s1-back" class="btn btn-quiet">&larr; Back</button>
+  <h1>Spike S1: camera + GPS</h1>
+
+  <div class="card">
+    <h2>Diagnostics</h2>
+    <dl id="s1-diag" class="kv"></dl>
+  </div>
+
+  <div class="card">
+    <h2>In-page camera</h2>
+    <video id="s1-video" class="viewfinder" playsinline muted autoplay hidden></video>
+    <div class="btn-row">
+      <button type="button" id="s1-start" class="btn btn-primary">Start camera</button>
+      <button type="button" id="s1-capture" class="btn btn-primary" disabled>Capture</button>
+    </div>
+    <p id="s1-cam-msg" class="muted">Camera not started.</p>
+    <img id="s1-shot" class="thumb" alt="Captured frame" hidden>
+    <p id="s1-shot-info" class="muted"></p>
+  </div>
+
+  <div class="card">
+    <h2>Native camera fallback</h2>
+    <button type="button" id="s1-native-btn" class="btn btn-primary">Capture (native camera)</button>
+    <input type="file" id="s1-file" class="file-hidden" accept="image/*" capture="environment" tabindex="-1">
+    <img id="s1-native-img" class="thumb" alt="Native capture" hidden>
+    <p id="s1-native-info" class="muted">Nothing captured yet.</p>
+  </div>
+
+  <div class="card">
+    <h2>GPS</h2>
+    <div class="btn-row">
+      <button type="button" id="s1-gps-start" class="btn btn-primary">Start GPS</button>
+      <button type="button" id="s1-gps-stop" class="btn" disabled>Stop GPS</button>
+    </div>
+    <dl id="s1-gps" class="kv"></dl>
+    <p id="s1-gps-err" class="err"></p>
+  </div>
+
+  <button type="button" id="s1-send" class="btn btn-primary">Send results</button>
+  <p id="s1-send-msg" class="muted"></p>
+</section>
+
+<section id="view-s7" class="view" hidden>
+  <button type="button" id="s7-back" class="btn btn-quiet">&larr; Back</button>
+  <h1>Spike S7: storage</h1>
+  <p class="notice">Close this tab, reopen the app link, come back here: counter should increase and you should still be logged in.</p>
+  <div class="card">
+    <dl id="s7-info" class="kv"></dl>
+  </div>
+  <button type="button" id="s7-send" class="btn btn-primary">Send results</button>
+  <p id="s7-send-msg" class="muted"></p>
+</section>
+
+<script>
+var Spikes = (function () {
+  var LONG_EDGE = 1600;
+  var COUNT_KEY = 'photorpt.s7count';
+
+  var stream = null;
+  var starting = false;
+  var watchId = null;
+  var ageTimer = null;
+  var fix = null;
+  var fixCount = 0;
+  var memCount = 0;
+  var objectUrl = '';
+
+  var s1 = { camera: { tried: false }, capture: null, native: null, gps: { tried: false } };
+  var s7 = {};
+
+  function el(id) { return document.getElementById(id); }
+
+  function fill(dl, rows) {
+    var i, dt, dd;
+    dl.innerHTML = '';
+    for (i = 0; i < rows.length; i++) {
+      dt = document.createElement('dt');
+      dd = document.createElement('dd');
+      dt.textContent = rows[i][0];
+      dd.textContent = String(rows[i][1]);
+      dl.appendChild(dt);
+      dl.appendChild(dd);
+    }
+  }
+
+  function allows(feature) {
+    var fp = document.permissionsPolicy || document.featurePolicy;
+    if (!fp || !fp.allowsFeature) return 'unknown';
+    try { return fp.allowsFeature(feature); } catch (e) { return 'error ' + e.name; }
+  }
+
+  function diag() {
+    return {
+      secure: window.isSecureContext === undefined ? 'unknown' : window.isSecureContext,
+      mediaDevices: !!navigator.mediaDevices,
+      gum: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia),
+      allowCam: allows('camera'),
+      allowGeo: allows('geolocation'),
+      geoApi: !!navigator.geolocation,
+      inLine: App.inLine,
+      viewport: window.innerWidth + 'x' + window.innerHeight + ' @' + (window.devicePixelRatio || 1)
+    };
+  }
+
+  function renderDiag() {
+    var d = diag();
+    fill(el('s1-diag'), [
+      ['isSecureContext', d.secure],
+      ['mediaDevices', d.mediaDevices],
+      ['getUserMedia', d.gum],
+      ['policy: camera', d.allowCam],
+      ['policy: geolocation', d.allowGeo],
+      ['geolocation API', d.geoApi],
+      ['inside LINE', d.inLine],
+      ['viewport', d.viewport],
+      ['user agent', navigator.userAgent]
+    ]);
+  }
+
+  /* ---------- in-page camera ---------- */
+  function camMsg(text, isErr) {
+    el('s1-cam-msg').textContent = text;
+    el('s1-cam-msg').className = isErr ? 'err' : 'muted';
+  }
+
+  function stopCamera() {
+    var tracks, i;
+    if (stream) {
+      tracks = stream.getTracks();
+      for (i = 0; i < tracks.length; i++) tracks[i].stop();
+      stream = null;
+    }
+    el('s1-video').srcObject = null;
+    el('s1-video').hidden = true;
+    el('s1-capture').disabled = true;
+    el('s1-start').textContent = 'Start camera';
+    camMsg('Camera not started.');
+  }
+
+  function cameraFailed(e) {
+    starting = false;
+    el('s1-start').disabled = false;
+    s1.camera = { tried: true, ok: false, error: e.name, message: String(e.message || '').slice(0, 80) };
+    camMsg('Camera failed: ' + e.name + (e.message ? ' (' + e.message + ')' : ''), true);
+  }
+
+  function startCamera() {
+    var video = el('s1-video');
+    if (stream) { stopCamera(); return; }
+    if (starting) return;
+    if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) {
+      cameraFailed({ name: 'NoGetUserMedia' });
+      return;
+    }
+    starting = true;
+    el('s1-start').disabled = true;
+    camMsg('Requesting camera…');
+    try {
+      navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+        audio: false
+      })
+        .then(function (s) {
+          var p;
+          starting = false;
+          el('s1-start').disabled = false;
+          stream = s;
+          /* user left the view while the permission prompt was open */
+          if (el('view-s1').hidden) { stopCamera(); return; }
+          video.muted = true;
+          video.hidden = false;
+          video.onloadedmetadata = function () {
+            var track = stream && stream.getVideoTracks()[0];
+            var set = track && track.getSettings ? track.getSettings() : {};
+            s1.camera = {
+              tried: true, ok: true, w: video.videoWidth, h: video.videoHeight,
+              track_w: set.width || 0, track_h: set.height || 0, facing: set.facingMode || ''
+            };
+            el('s1-capture').disabled = false;
+            camMsg('Camera on: video ' + video.videoWidth + 'x' + video.videoHeight +
+              ', track ' + (set.width || '?') + 'x' + (set.height || '?') +
+              (set.facingMode ? ', ' + set.facingMode : ''));
+          };
+          video.srcObject = s;
+          el('s1-start').textContent = 'Stop camera';
+          p = video.play();
+          if (p && p.then) p.then(null, function (e) { camMsg('Video play failed: ' + e.name, true); });
+        }, cameraFailed);
+    } catch (e) {
+      cameraFailed(e);
+    }
+  }
+
+  function capture() {
+    var video = el('s1-video');
+    var vw = video.videoWidth;
+    var vh = video.videoHeight;
+    var scale, canvas, url, b64, bytes, w, h;
+    if (!vw || !vh) { camMsg('No frame yet.', true); return; }
+    scale = Math.min(1, LONG_EDGE / Math.max(vw, vh));
+    w = Math.round(vw * scale);
+    h = Math.round(vh * scale);
+    try {
+      canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      canvas.getContext('2d').drawImage(video, 0, 0, w, h);
+      url = canvas.toDataURL('image/jpeg', 0.8);
+    } catch (e) {
+      s1.capture = { ok: false, error: e.name };
+      camMsg('Capture failed: ' + e.name, true);
+      return;
+    }
+    b64 = url.slice(url.indexOf(',') + 1);
+    bytes = Math.floor(b64.length * 3 / 4) - (b64.slice(-2) === '==' ? 2 : (b64.slice(-1) === '=' ? 1 : 0));
+    s1.capture = { ok: true, w: w, h: h, src: vw + 'x' + vh, kb: Math.round(bytes / 1024) };
+    el('s1-shot').src = url;
+    el('s1-shot').hidden = false;
+    el('s1-shot-info').textContent = w + 'x' + h + ', ' + s1.capture.kb + ' KB (source frame ' + vw + 'x' + vh + ')';
+  }
+
+  /* ---------- native camera fallback ---------- */
+  function nativePicked() {
+    var input = el('s1-file');
+    var f = input.files && input.files[0];
+    var info, text, img;
+    if (!f) return;
+    info = { size: f.size, type: f.type, lastModified: f.lastModified ? new Date(f.lastModified).toISOString() : '' };
+    s1.native = info;
+    text = Math.round(f.size / 1024) + ' KB, type ' + (f.type || '(none)') + ', lastModified ' + (info.lastModified || '(none)');
+    el('s1-native-info').textContent = text;
+    img = el('s1-native-img');
+    try {
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      objectUrl = URL.createObjectURL(f);
+      img.onload = function () {
+        info.w = img.naturalWidth;
+        info.h = img.naturalHeight;
+        el('s1-native-info').textContent = text + ', ' + info.w + 'x' + info.h;
+      };
+      img.onerror = function () { img.hidden = true; };
+      img.src = objectUrl;
+      img.hidden = false;
+    } catch (e) {
+      info.preview_error = e.name;
+    }
+    input.value = '';
+  }
+
+  /* ---------- GPS ---------- */
+  function renderGps() {
+    if (!fix) {
+      fill(el('s1-gps'), [['status', watchId === null ? 'stopped' : 'waiting for a fix'], ['fixes', fixCount]]);
+      return;
+    }
+    fill(el('s1-gps'), [
+      ['status', watchId === null ? 'stopped' : 'watching'],
+      ['lat', fix.lat],
+      ['lon', fix.lon],
+      ['accuracy_m', fix.acc],
+      ['fixes', fixCount],
+      ['age (s)', Math.round((Date.now() - fix.at) / 1000)]
+    ]);
+  }
+
+  function gpsError(code, message) {
+    var names = { 1: 'PERMISSION_DENIED', 2: 'POSITION_UNAVAILABLE', 3: 'TIMEOUT' };
+    var text = 'GPS error ' + code + ' ' + (names[code] || '') + ': ' + message;
+    s1.gps.err_code = code;
+    s1.gps.err_msg = String(message || '').slice(0, 80);
+    el('s1-gps-err').textContent = text;
+  }
+
+  function stopGps() {
+    if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+    watchId = null;
+    clearInterval(ageTimer);
+    ageTimer = null;
+    el('s1-gps-start').disabled = false;
+    el('s1-gps-stop').disabled = true;
+    renderGps();
+  }
+
+  function startGps() {
+    if (watchId !== null) return;
+    el('s1-gps-err').textContent = '';
+    s1.gps = { tried: true };
+    fix = null;
+    fixCount = 0;
+    if (!navigator.geolocation) { gpsError(0, 'geolocation API missing'); return; }
+    watchId = navigator.geolocation.watchPosition(function (pos) {
+      fixCount++;
+      fix = {
+        lat: pos.coords.latitude.toFixed(6),
+        lon: pos.coords.longitude.toFixed(6),
+        acc: Math.round(pos.coords.accuracy),
+        at: pos.timestamp || Date.now()
+      };
+      delete s1.gps.err_code;
+      delete s1.gps.err_msg;
+      el('s1-gps-err').textContent = '';
+      renderGps();
+    }, function (e) {
+      gpsError(e.code, e.message);
+    }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
+    el('s1-gps-start').disabled = true;
+    el('s1-gps-stop').disabled = false;
+    ageTimer = setInterval(renderGps, 1000);
+    renderGps();
+  }
+
+  /* ---------- send ---------- */
+  function send(spike, results, btn, msg) {
+    btn.disabled = true;
+    msg.textContent = 'Sending…';
+    msg.className = 'muted';
+    rpc('spikeReport', { spike: spike, ua: navigator.userAgent, results: results }, function (res) {
+      btn.disabled = false;
+      msg.textContent = res.ok ? 'Sent.' : 'Not sent: ' + res.err;
+      msg.className = res.ok ? 'muted' : 'err';
+    });
+  }
+
+  /* Kept compact: the server stores at most 2000 chars. */
+  function s1Results() {
+    var gps = { tried: s1.gps.tried, fixes: fixCount };
+    if (fix) {
+      gps.lat = fix.lat;
+      gps.lon = fix.lon;
+      gps.acc = fix.acc;
+    }
+    if (s1.gps.err_code !== undefined) {
+      gps.err_code = s1.gps.err_code;
+      gps.err_msg = s1.gps.err_msg;
+    }
+    return { diag: diag(), camera: s1.camera, capture: s1.capture, native: s1.native, gps: gps };
+  }
+
+  /* ---------- S7 ---------- */
+  function probeStorage() {
+    var key = 'photorpt.s7probe';
+    var out = { write: false, read: false, remove: false, error: '' };
+    try {
+      window.localStorage.setItem(key, 'x');
+      out.write = true;
+      out.read = window.localStorage.getItem(key) === 'x';
+      window.localStorage.removeItem(key);
+      out.remove = window.localStorage.getItem(key) === null;
+    } catch (e) {
+      out.error = e.name;
+    }
+    return out;
+  }
+
+  function bumpCounter() {
+    var n;
+    try {
+      n = (parseInt(window.localStorage.getItem(COUNT_KEY), 10) || 0) + 1;
+      window.localStorage.setItem(COUNT_KEY, String(n));
+      return { value: n, persisted: true };
+    } catch (e) {
+      memCount++;
+      return { value: memCount, persisted: false };
+    }
+  }
+
+  function openS7() {
+    var probe = probeStorage();
+    var count = bumpCounter();
+    var token = Token.get();
+    var origin = String(window.location.origin);
+    s7 = {
+      origin: origin,
+      storage: probe,
+      token_present: !!token,
+      token_len: token.length,
+      fallback: Token.usedFallback(),
+      counter: count.value,
+      counter_persisted: count.persisted
+    };
+    fill(el('s7-info'), [
+      ['origin', origin],
+      ['storage write', probe.write],
+      ['storage read', probe.read],
+      ['storage remove', probe.remove],
+      ['storage error', probe.error || 'none'],
+      ['token present', s7.token_present],
+      ['token length', s7.token_len],
+      ['in-memory fallback', s7.fallback],
+      ['load counter', count.value + (count.persisted ? '' : ' (memory only)')]
+    ]);
+    el('s7-send-msg').textContent = '';
+    App.show('s7');
+  }
+
+  function openS1() {
+    renderDiag();
+    renderGps();
+    el('s1-send-msg').textContent = '';
+    App.show('s1');
+  }
+
+  function init() {
+    el('s1-back').onclick = App.goHome;
+    el('s7-back').onclick = App.goHome;
+    el('s1-start').onclick = startCamera;
+    el('s1-capture').onclick = capture;
+    el('s1-native-btn').onclick = function () { el('s1-file').click(); };
+    el('s1-file').onchange = nativePicked;
+    el('s1-gps-start').onclick = startGps;
+    el('s1-gps-stop').onclick = stopGps;
+    el('s1-send').onclick = function () { send('S1', s1Results(), this, el('s1-send-msg')); };
+    el('s7-send').onclick = function () { send('S7', s7, this, el('s7-send-msg')); };
+    App.onLeave('s1', function () {
+      stopCamera();
+      stopGps();
+    });
+  }
+
+  window.addEventListener('load', init);
+
+  return { openS1: openS1, openS7: openS7 };
+}());
+</script>
