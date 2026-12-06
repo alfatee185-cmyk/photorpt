@@ -20,7 +20,7 @@ Contract: `docs/contracts/day1-interface.md` REV 04. Spec: `docs/specs/photorpt-
 | ID | Owner | Task | Files | Status |
 |---|---|---|---|---|
 | T6 | back | Remove Google OAuth + invites + ADMIN_EMAILS auto-promote; USERS schema v0.4 (drop auth_provider/google_sub, add party/registered_at/approved_at/deleted), drop INVITES; status NEW; `companyList`, `userRegister`, editor-only `bootstrapAdmin()`; Setup seeds Sinopec/PTT/WTL; authStart LINE only; router drops page=join; drop `userinfo.email` scope only if `isEditorCall_` still works without it (else keep + note) | src/*.gs, src/appsscript.json | [x] qa PASS |
-| T7 | front | Login LINE-only (no Google, no Open-in-browser); Register / Waiting / Not-approved views; route on me().status; Home me card shows party + company | src/*.html | [ ] |
-| T8 | qa | Update verify_backend.js / verify_client.py / verify_day1.py + day1 device checklist to REV 04; review T6 + T7 | tests/*, docs/qa/* | [ ] |
+| T7 | front | Login LINE-only (no Google, no Open-in-browser); Register / Waiting / Not-approved views; route on me().status; Home me card shows party + company | src/*.html | [x] qa PASS |
+| T8 | qa | Update verify_backend.js / verify_client.py / verify_day1.py + day1 device checklist to REV 04; review T6 + T7 | tests/*, docs/qa/* | [x] delivered; PASS T6+T7 |
 | T9 | main | push + deploy pinned after T6–T8 PASS; ping | — | [ ] |
 | T5' | tp | LINE setup + Script Properties + runSetup → register in app → `bootstrapAdmin()` in editor → Day 1 gate | — | [ ] |

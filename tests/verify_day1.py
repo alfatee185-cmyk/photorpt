@@ -9,7 +9,7 @@ Env:
     PHOTORPT_EXEC_URL   required. Never printed; all output is scrubbed.
     PHOTORPT_QA_OUT     optional PNG folder.
 
-Read-only: no login, no spikeReport, no sheet writes. The only server-side
+Contract REV 04 (LINE only, register flow). Read-only: no login, no spikeReport, no userRegister, no sheet writes. The only server-side
 effect is the short-lived OAuth state that authStart puts in CacheService.
 Exit code 0 = every check passed, 1 = at least one FAIL, 2 = cannot run.
 """
@@ -85,11 +85,7 @@ def anchors(frame):
 def pick(links, want):
     for a in links:
         t = a["text"].lower()
-        if "open in browser" in t:
-            continue
-        if want == "line" and re.search(r"\bline\b", t) and "google" not in t:
-            return a
-        if want == "google" and "google" in t:
+        if want == "line" and re.search(r"\bline\b", t):
             return a
     return None
 
@@ -185,6 +181,11 @@ def check_oauth_href(label, a, host_path, prefix, scope_words):
 
 # ---------- checks ----------
 
+def visible_text_hits(frame, words):
+    return frame.evaluate("""(words) => { var t = (document.body ? document.body.innerText : '').toLowerCase();
+        return words.filter(function (w) { return t.indexOf(w) !== -1; }); }""", words)
+
+
 def check_desktop(browser):
     ctx, page = new_page(browser, "desktop", UA_DESKTOP, {"width": 1280, "height": 800}, False)
     if goto(page, EXEC, "2 desktop"):
@@ -195,12 +196,12 @@ def check_desktop(browser):
             check("2 LINE anchor target=_top", line["target"] == "_top", "target=%r" % line["target"])
             check_oauth_href("2 LINE", line, "https://access.line.me/oauth2/v2.1/authorize", "L",
                              ["openid", "profile"])
-            _, g = wait_frame(page, lambda f: (lambda a: a if a and a["href"].startswith("https://")
-                                               else None)(pick(anchors(f), "google")))
-            if check("2 Google anchor exists and is visible", bool(g) and g["visible"]):
-                check("2 Google anchor target=_top", g["target"] == "_top", "target=%r" % g["target"])
-                check_oauth_href("2 Google", g, "https://accounts.google.com/o/oauth2/v2/auth", "G",
-                                 ["openid", "email"])
+            check("2 Login has NO Google and NO Open-in-browser (REV 04)",
+                  not visible_text_hits(frame, ["google", "open in browser"]) and
+                  not [a for a in anchors(frame) if "google" in a["text"].lower() or "open in browser" in a["text"].lower()],
+                  visible_text_hits(frame, ["google", "open in browser"]))
+            check("2 Login: spike buttons present", frame.evaluate(
+                "() => !!document.querySelector('#view-login .open-s1') && !!document.querySelector('#view-login .open-s7')"))
             check_rpc(frame)
         else:
             diag(page)
@@ -216,15 +217,20 @@ def check_rpc(frame):
         r[fn].apply(r, args);
         setTimeout(function () { res({ transport: 'timeout' }); }, 25000);
     })"""
+    noses = lambda r: r.get("ok") is False and r.get("err") == "NoSession"
+    forged = "0" * 32 + "." + "0" * 64
     probes = [
         ("ping", ["", {}], lambda r: r.get("ok") is True),
-        ("me", ["", {}], lambda r: r.get("ok") is False and r.get("err") == "NoSession"),
-        ("me", ["0" * 32 + "." + "0" * 64, {}], lambda r: r.get("ok") is False and r.get("err") == "NoSession"),
-        ("logout", ["junk", {}], lambda r: r.get("ok") is False and r.get("err") == "NoSession"),
+        ("me", ["", {}], noses),
+        ("me", [forged, {}], noses),
+        ("logout", ["junk", {}], noses),
+        ("authStart", [{"provider": "G"}], lambda r: r.get("ok") is False and r.get("err") == "BadRequest"),
         ("authStart", [{"provider": "X"}], lambda r: r.get("ok") is False and r.get("err") == "BadRequest"),
+        ("companyList", ["", {}], noses),
+        ("companyList", [forged, {"party": "VENDOR"}], noses),
+        ("userRegister", ["", {}], noses),
+        ("userRegister", [forged, {"full_name": "x"}], noses),
     ]
-    labels = ["ping ok", "me without token → NoSession", "me with forged token → NoSession",
-              "logout with junk token → NoSession", "authStart bad provider → BadRequest"]
     for label, (fn, args, good) in zip(labels, probes):
         try:
             r = frame.evaluate(js, [fn, args]) or {}
@@ -240,19 +246,9 @@ def check_line_ua(browser):
         frame, _ = wait_frame(page, login_ready)
         if check("3 LINE UA: Login view with LINE link", frame is not None):
             page.wait_for_timeout(1500)
-            vis_google = frame.evaluate("""() => Array.prototype.filter.call(
-                document.querySelectorAll('a,button,[role=button]'), function (el) {
-                  var r = el.getBoundingClientRect(), t = (el.textContent || '').toLowerCase();
-                  return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden' &&
-                         t.indexOf('google') !== -1 && t.indexOf('open in browser') === -1;
-                }).length""")
-            check("3 LINE UA: Google login hidden", vis_google == 0, "%d visible Google control(s)" % vis_google)
-            ob = [a for a in anchors(frame) if "open in browser" in a["text"].lower() and a["visible"]]
-            if check("3 LINE UA: 'Open in browser' link visible", bool(ob)):
-                check("3 'Open in browser' href = EXEC_URL?openExternalBrowser=1",
-                      ob[0]["href"] == EXEC + "?openExternalBrowser=1")
-                check("3 'Open in browser' target=_top", ob[0]["target"] == "_top",
-                      "target=%r" % ob[0]["target"])
+            check("3 LINE UA: no Google, no 'Open in browser' (LINE Login works everywhere)",
+                  not visible_text_hits(frame, ["google", "open in browser"]),
+                  visible_text_hits(frame, ["google", "open in browser"]))
         else:
             diag(page)
         shot(page, "02_lineua_login")
@@ -278,7 +274,7 @@ JOIN_QS = "page=join&co=TESTCO&k=TESTKEY"
 
 
 def check_join(browser):
-    """(6) Invite URL must reach doGet (GAS rejects reserved params with 405) and show Login. No login is made."""
+    """(6) A stale invite link must still reach doGet (no 405) and just show the plain Login. No login is made."""
     url = EXEC + ("&" if "?" in EXEC else "?") + JOIN_QS
     try:
         with urllib.request.urlopen(url, timeout=40) as r:
@@ -287,30 +283,32 @@ def check_join(browser):
         status = e.code
     except Exception as e:  # never print e: it can carry the URL
         status = type(e).__name__
-    check("6 join URL: HTTP 200 (not 405)", status == 200, "status=%s" % status)
+    check("6 stale page=join URL: HTTP 200 (not 405)", status == 200, "status=%s" % status)
     ctx, page = new_page(browser, "join", UA_IPHONE, {"width": 390, "height": 844}, True)
     if goto(page, url, "6 join"):
         frame, _ = wait_frame(page, login_ready)
-        if not check("6 join URL: app shell + Login view load", frame is not None):
+        if not check("6 stale join URL: plain Login view (no invite UI)", frame is not None):
             diag(page)
         shot(page, "05_join_login")
     ctx.close()
 
 
 def check_bad_callback(browser):
-    """(7) A spent/unknown state must give a clean message, not a crash (gas-spec §5.9). Writes nothing."""
-    ctx, page = new_page(browser, "bad-state", UA_IPHONE, {"width": 390, "height": 844}, True)
-    url = EXEC + "?code=qa_invalid&state=L_" + "0" * 32
-    if goto(page, url, "7 bad state"):
-        frame, _ = wait_frame(page, lambda f: f.evaluate(
-            "() => !!document.body && /link expired/i.test(document.body.innerText)"))
-        if not check("7 unknown OAuth state → 'Login link expired' message", frame is not None):
-            diag(page)
-        else:
-            f2, _ = wait_frame(page, login_ready)
-            check("7 unknown OAuth state → LINE login still offered", f2 is not None)
-        shot(page, "04_bad_state")
-    ctx.close()
+    """(7) Spent/unknown state, and a Google-style G_ state, give a clean message, not a crash. Writes nothing."""
+    for label, state, pat in (("7 unknown L_ state", "L_" + "0" * 32, r"link expired"),
+                              ("7 G_ state (Google removed)", "G_" + "0" * 32, r".+")):
+        ctx, page = new_page(browser, "bad-state", UA_IPHONE, {"width": 390, "height": 844}, True)
+        url = EXEC + "?code=qa_invalid&state=" + state
+        if goto(page, url, label):
+            frame, _ = wait_frame(page, lambda f: f.evaluate(
+                "(p) => { var m = document.getElementById('login-msg'); return !!m && !m.hidden && new RegExp(p, 'i').test(m.innerText); }", pat))
+            if not check(label + " -> message shown on Login", frame is not None):
+                diag(page)
+            else:
+                f2, _ = wait_frame(page, login_ready)
+                check(label + " -> LINE login still offered", f2 is not None)
+            shot(page, "04_bad_state_" + state[0])
+        ctx.close()
 
 
 def main():

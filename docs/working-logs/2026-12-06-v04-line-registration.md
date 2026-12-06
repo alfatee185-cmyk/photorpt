@@ -53,8 +53,8 @@ Spec: `docs/specs/photorpt-spec-v0.4.md` (supersedes v0.3). Contract: `docs/cont
 ## Implementation
 
 - T6 (back): Google OAuth + invites removed; USERS v0.4; status NEW; `companyList`, `userRegister`, `bootstrapAdmin`; COMPANIES seed; phone normalized 0XXXXXXXXX. qa PASS (verify_backend ~160 checks). Commit: `git:pending`
-- T7 (front): pending
-- T8 (qa): tests + device checklist rewritten for REV 04. Commit: `git:pending`
+- T7 (front): Login LINE-only; Register / Waiting / Not-approved views; routing by me().status; Invalid inline (ClientRpc). qa PASS (verify_client 107/107). Commit: `git:pending`
+- T8 (qa): verify_backend (~160), verify_client (107), verify_day1 (live, LINE-only) + device checklist rewritten for REV 04; PASS T6 + T7. LOW: server Invalid shows a generic field message. Commit: `git:pending`
 
 ---
 
