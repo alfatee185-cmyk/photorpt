@@ -42,6 +42,7 @@ Day 1 (Sun 6 Dec 2026) of the pilot sprint (plan v0.3). The repo was empty (`.gi
 > - **D21** ADMIN bootstrap: a Google login with a verified email listed in Script Property `ADMIN_EMAILS` → ADMIN/ACTIVE.
 > - **D22** A login without an invite → USERS row `PENDING` with an empty role; the client shows a waiting page (default applied, tp didn't object).
 > - **D23** The project runs as an **agent team** (back/front/qa/git, main = dispatcher, deploy slot = main). Recorded in CLAUDE.md `## team config`.
+> - **D24** Invite URL is `?page=join&co=<company_id>&k=<key>`, not `c=` as in spec §3/§4.3. Apps Script reserves the `c` and `sid` query params, which can return 405 (found by back). Carry into the next spec revision.
 > - Spec v0.3 wins on PhotoRpt design; conflicts with SiteLog/v0.1 are listed in gas-spec v0.2 §11 (C1–C6).
 
 ## Implementation
@@ -51,6 +52,11 @@ Day 1 (Sun 6 Dec 2026) of the pilot sprint (plan v0.3). The repo was empty (`.gi
 - `tools/es5check.js`: an acorn ES5 parse gate for .gs + inline scripts, and a ban on `//` in .html. It already caught one real bug: the Write tool turned ` ` inside a regex into a raw U+2028 line terminator in `scriptJson_` → replaced with `String.fromCharCode`.
 - Backend core (main): SheetConfig (21 tabs, lazy COL_), Config, Utils (api_/err_/lock/hash/batch I/O), EventLog, Setup (idempotent, header-mismatch report only), Auth (LINE + Google code flow, sessions, guard_).
 - Team: T1 back (Notify/Api/Main router), T2 front (App shell + spikes), T3 qa (review + Playwright + device checklist).
+- T1/T1b/T1c (back): Notify.gs (Telegram admin, NOTIFY_LOG), Api.gs (ping/me/logout/spikeReport), Main.gs router + include_; invite param `co`; reentrant withLock_ + self-locking appendRows_; formula-injection guard; TEXT_COLS '@' format (google_sub precision); runSetup editor-only + throws instead of recreating; session revoke marker + 5-min sheet recheck; invite fail-closed; TTL fallback; anon spikeReport cap. New scope `userinfo.email`.
+- T2/T2b (front): App/Css/ClientRpc/ClientApp/ClientSpikes; spikes reachable from Login/Pending/Home; getUserMedia ideal 1920×1080; Open-in-browser keeps pending params.
+- T3 (qa): review found 3 HIGH issues in main's core (all fixed in T1c); tests/verify_backend.js 30/30, tests/verify_client.py 40/40, tests/verify_day1.py (live, pending deploy); docs/qa/day1-device-checklist.md.
+- Accepted LOW (not fixed): runSetup lock wait 30 s (editor-only, long run, OK); S1 keeps a stale gps err_code after a later good fix; a phone "+66…" value in an '@' column may keep a literal apostrophe → check on Day 2.
+- `clasp push --force` → "Pushed 15 files" 08:17 (the first try printed "Skipping push.").
 - Commit: `git:pending`
 
 ## Result
