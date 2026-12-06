@@ -1,0 +1,109 @@
+// ═══════════════════════════════════════════════════════
+// FILE    : Setup.gs
+// PROJECT : PhotoRpt — GAS Backend
+// REV     : 01
+// DATE    : 06/12/2026 08:25
+// AUTHOR  : tp
+// SUMMARY : runSetup() — idempotent bootstrap (gas-spec v0.2 §3). Run from
+//           the Apps Script editor (grants scopes). Safe to re-run: never
+//           rewrites a live header, never overwrites a CONFIG key or a
+//           seeded reference table, never duplicates a trigger.
+// ───────────────────────────────────────────────────────
+// REVISION HISTORY:
+// Rev 01 | 06/12/2026 08:25 | Initial creation: DB tabs, Drive tree, CONFIG,
+//        |                  | trigger registry (empty on Day 1), manual-props report
+// ═══════════════════════════════════════════════════════
+
+/* Drive tree (spec §5.1): [propertyKey, folderName, parentPropertyKey|null] */
+var DRIVE_TREE = [
+  ['ROOT_FOLDER_ID', 'PhotoRpt', null],
+  ['SYSTEM_FOLDER_ID', '_system', 'ROOT_FOLDER_ID'],
+  ['BACKUP_FOLDER_ID', 'backups', 'SYSTEM_FOLDER_ID'],
+  ['RFI_FOLDER_ID', '_rfi', 'ROOT_FOLDER_ID'],
+  ['REPORTS_FOLDER_ID', 'reports', 'ROOT_FOLDER_ID']
+];
+
+/*
+ * Time-driven triggers: [handlerName, everyMinutes | 'daily@H'].
+ * Empty on Day 1 — a trigger is added here only on the day its handler exists
+ * (notifyRetry_ Thu, pdfSweep_ Thu, dailyBackup_ post-pilot).
+ */
+var TRIGGERS = [];
+
+function runSetup() {
+  var log = [];
+  var p = PropertiesService.getScriptProperties();
+
+  /* 1. Drive tree */
+  for (var i = 0; i < DRIVE_TREE.length; i++) {
+    var key = DRIVE_TREE[i][0], name = DRIVE_TREE[i][1], parentKey = DRIVE_TREE[i][2];
+    var id = p.getProperty(key);
+    if (id) {
+      try { DriveApp.getFolderById(id).getName(); log.push('folder ok      ' + name); continue; }
+      catch (e) { log.push('folder MISSING ' + name + ' (property set but folder gone; recreating)'); }
+    }
+    var parent = parentKey ? DriveApp.getFolderById(p.getProperty(parentKey)) : DriveApp.getRootFolder();
+    var f = parent.createFolder(name);
+    p.setProperty(key, f.getId());
+    log.push('folder created ' + name);
+  }
+
+  /* 2. Spreadsheet + tabs */
+  var dbId = p.getProperty('DB_ID'), ss = null;
+  if (dbId) { try { ss = SpreadsheetApp.openById(dbId); } catch (e2) { ss = null; } }
+  if (!ss) {
+    ss = SpreadsheetApp.create('PhotoRpt-DB');
+    DriveApp.getFileById(ss.getId()).moveTo(DriveApp.getFolderById(p.getProperty('SYSTEM_FOLDER_ID')));
+    p.setProperty('DB_ID', ss.getId());
+    log.push('spreadsheet created PhotoRpt-DB');
+  } else {
+    log.push('spreadsheet ok PhotoRpt-DB');
+  }
+  ss.setSpreadsheetTimeZone('Asia/Bangkok');
+  var mismatches = [];
+  for (var tab in HEADERS) {
+    if (!HEADERS.hasOwnProperty(tab)) continue;
+    var r = getOrCreateSheet_(ss, tab);
+    if (r.created) log.push('tab created    ' + tab);
+    else if (!r.headerOk) mismatches.push(tab);
+  }
+  var def = ss.getSheetByName('Sheet1');
+  if (def && def.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(def);
+
+  /* 3. CONFIG defaults by key */
+  var cs = ss.getSheetByName('CONFIG'), cv = cs.getDataRange().getValues(), C = COL_('CONFIG');
+  var have = {}, add = [];
+  for (var r2 = 1; r2 < cv.length; r2++) have[String(cv[r2][C.key])] = true;
+  for (var d = 0; d < CONFIG_DEFAULTS.length; d++) {
+    if (!have[CONFIG_DEFAULTS[d][0]]) add.push(rowFrom_('CONFIG', { key: CONFIG_DEFAULTS[d][0], value: CONFIG_DEFAULTS[d][1], note: CONFIG_DEFAULTS[d][2] }));
+  }
+  if (add.length) { cs.getRange(cs.getLastRow() + 1, 1, add.length, add[0].length).setValues(add); log.push('CONFIG seeded ' + add.length + ' key(s)'); }
+
+  /* 4. Triggers (by handler name, never duplicated) */
+  var existing = {}, trg = ScriptApp.getProjectTriggers();
+  for (var t = 0; t < trg.length; t++) existing[trg[t].getHandlerFunction()] = true;
+  for (var k = 0; k < TRIGGERS.length; k++) {
+    var h = TRIGGERS[k][0], every = TRIGGERS[k][1];
+    if (existing[h]) continue;
+    var b = ScriptApp.newTrigger(h).timeBased();
+    if (typeof every === 'number') b.everyMinutes(every).create();
+    else b.everyDays(1).atHour(Number(String(every).split('@')[1])).create();
+    log.push('trigger created ' + h);
+  }
+
+  /* 5. EXEC_URL sanity (never printed — compare only) */
+  var svc = '';
+  try { svc = ScriptApp.getService().getUrl() || ''; } catch (e3) { svc = ''; }
+  var execProp = p.getProperty('EXEC_URL') || '';
+  if (execProp && svc && svc.indexOf('/exec') !== -1 && svc !== execProp) log.push('WARN EXEC_URL property differs from ScriptApp service URL — check the pinned deployment');
+
+  /* 6. Manual properties still empty */
+  var missing = [];
+  for (var m = 0; m < MANUAL_PROPS.length; m++) if (!p.getProperty(MANUAL_PROPS[m])) missing.push(MANUAL_PROPS[m]);
+
+  if (mismatches.length) log.push('HEADER MISMATCH (not rewritten, fix by hand): ' + mismatches.join(', '));
+  log.push(missing.length ? 'MANUAL Script Properties still empty: ' + missing.join(', ') : 'All manual Script Properties set');
+  console.log('runSetup\n  ' + log.join('\n  '));
+  /* Returns nothing: runSetup is reachable via google.script.run (no trailing _ so it
+     shows in the editor's Run menu); it is idempotent and must not leak the log. */
+}

@@ -1,0 +1,7 @@
+{
+  "name": "photorpt-tools",
+  "private": true,
+  "description": "Dev tooling only (ES5 gate). GAS source lives in src/ and is pushed by clasp.",
+  "scripts": { "check": "node tools/es5check.js" },
+  "devDependencies": { "acorn": "^8.19.0" }
+}

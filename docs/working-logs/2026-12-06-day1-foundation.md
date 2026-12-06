@@ -1,0 +1,69 @@
+---
+tags:
+  - working-log
+date: 2026-12-06
+session: 01
+topic: day1-foundation
+system: claude-code
+status: draft
+linked: [docs/specs/photorpt-spec-v0.3.md, docs/plans/photorpt-build-plan-v0.3.md, docs/specs/gas-spec-from-sitelog-v0.2.md]
+impl-ref: git:pending
+---
+
+# Day 1 — Foundation (setup, auth, app shell, spikes S1/S7)
+
+> [!info] Quick Links
+> [[index]] | [[../../HANDOFF]] | [[../../CLAUDE]]
+
+---
+
+## Context
+
+Day 1 (Sun 6 Dec 2026) of the pilot sprint (plan v0.3). The repo was empty (`.git` only). The spec and plan v0.3 were in `~/Downloads`. `gas-spec-from-sitelog.md` existed only in claude.ai and was pasted by tp.
+
+## Problem / Question
+
+1. The source docs were not in the repo, and the GAS spec could not be found locally or on Drive.
+2. There was no clasp project or pinned deployment (the plan's "Before day 1" steps 2–3 hadn't been done).
+3. There was no way for the first ADMIN to get approved.
+
+## Options / Analysis
+
+| Question | Options | Chosen |
+|---|---|---|
+| GAS spec | wait / rewrite / use global CLAUDE.md | tp pasted v0.1 → kept verbatim + wrote v0.2 (tp: "read in detail then improve") |
+| clasp project | tp creates / Claude creates | Claude created it (tp: ข) |
+| First ADMIN | ADMIN_EMAILS property / first login wins / hand-edit sheet | ADMIN_EMAILS + Telegram notice to admin (tp: ก + telegram) |
+
+## Decision & Rationale
+
+> [!success] Decisions (2026-12-06, tp)
+> - **D20** Admin notifications go via **Telegram** (Script Properties `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ADMIN_CHAT_ID`). Day 1 events: `user_pending` (new user / invite applied) and `admin_first_login`. Not in spec v0.3; record it in the next spec revision.
+> - **D21** ADMIN bootstrap: a Google login with a verified email listed in Script Property `ADMIN_EMAILS` → ADMIN/ACTIVE.
+> - **D22** A login without an invite → USERS row `PENDING` with an empty role; the client shows a waiting page (default applied, tp didn't object).
+> - **D23** The project runs as an **agent team** (back/front/qa/git, main = dispatcher, deploy slot = main). Recorded in CLAUDE.md `## team config`.
+> - Spec v0.3 wins on PhotoRpt design; conflicts with SiteLog/v0.1 are listed in gas-spec v0.2 §11 (C1–C6).
+
+## Implementation
+
+- Docs: CLAUDE.md, HANDOFF.md, RULE.md, tasks.md, docs/OPEN_QUESTIONS.md (Q1–Q5), docs/contracts/day1-interface.md, gas-spec v0.2
+- clasp: `clasp create-script --type standalone` (`--type webapp` fails in clasp 3.3.0 with "Invalid container file type"). First `clasp push` printed "Skipping push." → `--force` → "Pushed 2 files". One deploy `@1` is the pinned one; ID/URL are in `.env` only.
+- `tools/es5check.js`: an acorn ES5 parse gate for .gs + inline scripts, and a ban on `//` in .html. It already caught one real bug: the Write tool turned ` ` inside a regex into a raw U+2028 line terminator in `scriptJson_` → replaced with `String.fromCharCode`.
+- Backend core (main): SheetConfig (21 tabs, lazy COL_), Config, Utils (api_/err_/lock/hash/batch I/O), EventLog, Setup (idempotent, header-mismatch report only), Auth (LINE + Google code flow, sessions, guard_).
+- Team: T1 back (Notify/Api/Main router), T2 front (App shell + spikes), T3 qa (review + Playwright + device checklist).
+- Commit: `git:pending`
+
+## Result
+
+> [!check] Result
+> _pending: deploy + tp device gate_
+
+## Next Steps
+
+- [ ] tp manual steps (GCP, LINE, Script Properties, editor authorization) → ping must return JSON
+- [ ] Day 1 gate on devices
+
+## Lessons Learned
+
+- In clasp 3.3.0 `create-script --type webapp` is broken; use `standalone`. A web app is just a deployment config.
+- The Write tool can turn `\uXXXX` escapes into raw characters; never write U+2028/2029 escapes literally, build them with `String.fromCharCode`.
