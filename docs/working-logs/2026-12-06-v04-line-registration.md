@@ -7,7 +7,7 @@ topic: v04-line-registration
 system: claude-code
 status: active
 linked: [2026-12-06-day1-foundation]
-impl-ref: git:3cb5911..pending
+impl-ref: git:3cb5911..71fa361
 ---
 
 # Spec v0.4: LINE-only login, self-registration, named signers, watchers
@@ -64,7 +64,7 @@ Spec: `docs/specs/photorpt-spec-v0.4.md` (supersedes v0.3). Contract: `docs/cont
   - runSetup → `_system`/`reports`/`_rfi` + `PhotoRpt-DB` (15 tabs, COMPANIES seed 3, CONFIG 6) inside 5TP2C/PhotoRpt.
   - tp LINE login → Register (party PTT_WTL / PTT) → PENDING → ADMIN_EMAILS corrected to the registered email → `bootstrapAdmin()` → ADMIN/ACTIVE.
   - COMPANIES row 5 by hand: `TestVendor` / TVD / VENDOR / ACTIVE.
-  - qa: `tests/verify_day1.py` test-only fix (undefined `labels` in `check_rpc`, latent until live). Commit: `git:pending`
+  - qa: `tests/verify_day1.py` test-only fix (undefined `labels` in `check_rpc`, latent until live). Commit: `git:71fa361`
 
 ---
 
