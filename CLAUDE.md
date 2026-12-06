@@ -61,8 +61,10 @@ extra_steps:          node --check on src/*.gs before commit
 
 _Overwritten in place at each `done`._
 
-- **Date:** 2026-12-06 (Day 1, Sun 6)
-- **Phase:** setup. Docs scaffolded; specs copied into the repo; GAS spec v0.2 written (improved from v0.1).
-- **clasp / deployment:** no `.clasp.json` in the repo yet; pinned deployment ID / EXEC_URL not yet given.
-- **Code:** none yet.
-- **Day 1 gate:** not started.
+- **Date:** 2026-12-06 (Day 1, Sun 6), session 01
+- **Phase:** Day 1 code complete; live **blocked** on tp's manual setup (runSetup/owner authorization not done; `/exec` returns 403).
+- **Apps Script:** project "PhotoRpt" (tp's account, D17 pilot). One pinned deployment, now at **@2** ("Day1 e17cf85"). ID/URL only in `.env`. `.clasp.json` has no projectId yet, so `clasp logs` doesn't work.
+- **Code:** 15 files in `src/`: Main/Api/Auth/Notify/Setup/SheetConfig/Config/Utils/EventLog .gs + App/Css/ClientRpc/ClientApp/ClientSpikes .html. LINE + Google OAuth, sessions, guard_, Telegram admin notice, spikes S1/S7.
+- **Tests:** `node tools/es5check.js`, `node tests/verify_backend.js` (30/30), `tests/verify_client.py` (49/49), `tests/verify_day1.py` (live; not run yet).
+- **Contracts:** `docs/contracts/day1-interface.md` REV 03.
+- **Day 1 gate:** not started (needs live).

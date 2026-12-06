@@ -5,9 +5,9 @@ date: 2026-12-06
 session: 01
 topic: day1-foundation
 system: claude-code
-status: draft
+status: blocked
 linked: [docs/specs/photorpt-spec-v0.3.md, docs/plans/photorpt-build-plan-v0.3.md, docs/specs/gas-spec-from-sitelog-v0.2.md]
-impl-ref: git:pending
+impl-ref: git:a8be7eb..e17cf85
 ---
 
 # Day 1 — Foundation (setup, auth, app shell, spikes S1/S7)
@@ -58,12 +58,15 @@ Day 1 (Sun 6 Dec 2026) of the pilot sprint (plan v0.3). The repo was empty (`.gi
 - qa LOWs: runSetup lock wait 30 s → fixed (Setup.gs Rev 03, 10 s); S1 stale gps err_code → fixed (ClientSpikes Rev 03). Open: any `= + - @` string written to an '@' text column may keep a literal apostrophe → live check (Day 2 phones too).
 - Also in T1c: appendRows_ inserts rows past the grid end; logEvent_ returns true/false (EventLog Rev 02) so spikeReport returns ServerError when the row isn't written.
 - `clasp push --force` → "Pushed 15 files" 08:17 (the first try printed "Skipping push.").
-- Commit: `git:pending`
+- Commits: T0 `a8be7eb` · T1 `64cc635` · T2 `68fe7be` · T3 `5696b6c` · T1d `e17cf85` (+ session `done` commit)
+- Deploy: `clasp deploy --deploymentId <pinned>` → `@2` "Day1 e17cf85" 08:19; the pinned ID is unchanged (verified against `.env`).
 
 ## Result
 
 > [!check] Result
-> _pending: deploy + tp device gate_
+> - Offline: qa PASS on every task. verify_backend.js 30/30, verify_client.py 49/49, es5check OK, node --check OK.
+> - Live: **BLOCKED.** `?page=ping` → HTTP 403 with no redirect (Google "access denied" page), both before and after deploy @2. Evidence that owner authorization never happened: Drive has the "PhotoRpt" script but no `PhotoRpt-DB` spreadsheet and no `PhotoRpt` folder, both of which `runSetup` creates. `clasp logs` → "GCP project ID is not set" (no projectId in `.clasp.json`).
+> - verify_day1.py (live) and the device gate were not run.
 
 ## Next Steps
 
@@ -72,6 +75,10 @@ Day 1 (Sun 6 Dec 2026) of the pilot sprint (plan v0.3). The repo was empty (`.gi
 - [ ] Day 1 gate on devices
 
 ## Lessons Learned
+
+- Check for setup artifacts (DB spreadsheet / Drive folder) before deploying. A missing PhotoRpt-DB is a cheap, certain sign that runSetup and owner authorization never happened.
+- The agent team found 3 HIGH bugs in main's own core before any deploy: google_sub precision, unguarded runSetup, revoke race. Reviewing before deploy is worth it.
+- GAS reserves the `c` and `sid` query params. Never use them in routes.
 
 - In clasp 3.3.0 `create-script --type webapp` is broken; use `standalone`. A web app is just a deployment config.
 - The Write tool can turn `\uXXXX` escapes into raw characters; never write U+2028/2029 escapes literally, build them with `String.fromCharCode`.
