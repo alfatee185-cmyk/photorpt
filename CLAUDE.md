@@ -1,6 +1,6 @@
 # CLAUDE.md — PhotoRpt
 
-Inspection photo-report web app for the 5TP2 gas pipeline project. Pure GAS (HtmlService) + Sheets + Drive, LINE/Google OAuth login, 3-party on-screen sign-off (Vendor/Sub → Sinopec → PTT/WTL), A4 PDF archive. Standalone: no link to SiteLog.
+Inspection photo-report web app for the 5TP2 gas pipeline project. Pure GAS (HtmlService) + Sheets + Drive, LINE login + self-registration + admin approval (no Google/GCP since spec v0.4), 3-party on-screen sign-off (Vendor/Sub → Sinopec → PTT/WTL), A4 PDF archive. Standalone: no link to SiteLog.
 
 Read `RULE.md` first, every session.
 
@@ -8,7 +8,7 @@ Read `RULE.md` first, every session.
 
 | What | Where |
 |---|---|
-| Requirements & architecture (**source of truth**) | `docs/specs/photorpt-spec-v0.3.md` |
+| Requirements & architecture (**source of truth**) | `docs/specs/photorpt-spec-v0.4.md` (v0.3 kept for history) |
 | Day plan (pilot sprint Sun 6 → Fri 11 Dec 2026) | `docs/plans/photorpt-build-plan-v0.3.md` |
 | GAS conventions (current) | `docs/specs/gas-spec-from-sitelog-v0.2.md` (v0.1 kept for history) |
 | Pending work | `HANDOFF.md` |
@@ -25,8 +25,8 @@ REV header on every .gs/.html; bump each edit gas-spec v0.2 §1.1
 COL constants only (SheetConfig.gs)           tombstone deletes only
 node --check before every push
 clasp push → must print "Pushed N files", else clasp push --force
-clasp deploy --deploymentId <PINNED_ID>       ONLY form. EXEC_URL = OAuth callback
-                                              for LINE + Google; must never change
+clasp deploy --deploymentId <PINNED_ID>       ONLY form. EXEC_URL = LINE OAuth
+                                              callback; must never change
 curl -L; ping after every deploy + change-specific check
 Secrets: Script Properties / gitignored .env only; never cat/echo
 Public RPC fns: guard_(token, roles) first line; private helpers end in _
