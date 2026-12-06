@@ -55,7 +55,8 @@ Day 1 (Sun 6 Dec 2026) of the pilot sprint (plan v0.3). The repo was empty (`.gi
 - T1/T1b/T1c (back): Notify.gs (Telegram admin, NOTIFY_LOG), Api.gs (ping/me/logout/spikeReport), Main.gs router + include_; invite param `co`; reentrant withLock_ + self-locking appendRows_; formula-injection guard; TEXT_COLS '@' format (google_sub precision); runSetup editor-only + throws instead of recreating; session revoke marker + 5-min sheet recheck; invite fail-closed; TTL fallback; anon spikeReport cap. New scope `userinfo.email`.
 - T2/T2b (front): App/Css/ClientRpc/ClientApp/ClientSpikes; spikes reachable from Login/Pending/Home; getUserMedia ideal 1920×1080; Open-in-browser keeps pending params.
 - T3 (qa): review found 3 HIGH issues in main's core (all fixed in T1c); tests/verify_backend.js 30/30, tests/verify_client.py 40/40, tests/verify_day1.py (live, pending deploy); docs/qa/day1-device-checklist.md.
-- Accepted LOW (not fixed): runSetup lock wait 30 s (editor-only, long run, OK); S1 keeps a stale gps err_code after a later good fix; a phone "+66…" value in an '@' column may keep a literal apostrophe → check on Day 2.
+- qa LOWs: runSetup lock wait 30 s → fixed (Setup.gs Rev 03, 10 s); S1 stale gps err_code → fixed (ClientSpikes Rev 03). Open: any `= + - @` string written to an '@' text column may keep a literal apostrophe → live check (Day 2 phones too).
+- Also in T1c: appendRows_ inserts rows past the grid end; logEvent_ returns true/false (EventLog Rev 02) so spikeReport returns ServerError when the row isn't written.
 - `clasp push --force` → "Pushed 15 files" 08:17 (the first try printed "Skipping push.").
 - Commit: `git:pending`
 
@@ -66,7 +67,8 @@ Day 1 (Sun 6 Dec 2026) of the pilot sprint (plan v0.3). The repo was empty (`.gi
 
 ## Next Steps
 
-- [ ] tp manual steps (GCP, LINE, Script Properties, editor authorization) → ping must return JSON
+- [ ] tp manual steps (GCP, LINE, Script Properties) then **run runSetup in the editor and accept the new `userinfo.email` scope BEFORE deploying this code** → then `clasp deploy --deploymentId <pinned>` → ping must return JSON
+- [ ] Live checks: second Google login → same user_id, google_sub exact (no duplicate USERS row); runSetup accepted from the editor and refused for anonymous callers; `=`-prefixed LINE name stays text
 - [ ] Day 1 gate on devices
 
 ## Lessons Learned

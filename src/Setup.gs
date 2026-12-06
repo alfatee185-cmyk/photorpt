@@ -1,8 +1,8 @@
 // ═══════════════════════════════════════════════════════
 // FILE    : Setup.gs
 // PROJECT : PhotoRpt — GAS Backend
-// REV     : 02
-// DATE    : 06/12/2026 08:15
+// REV     : 03
+// DATE    : 06/12/2026 08:17
 // AUTHOR  : tp
 // SUMMARY : runSetup() — idempotent bootstrap (gas-spec v0.2 §3). Run from
 //           the Apps Script editor only (grants scopes). Safe to re-run: never
@@ -14,6 +14,7 @@
 //        |                  | trigger registry (empty on Day 1), manual-props report
 // Rev 02 | 06/12/2026 08:15 | Owner-from-editor only; broken ID property throws; runs under
 //        |                  | the script lock; text format on existing tabs
+// Rev 03 | 06/12/2026 08:17 | Lock wait 30 s -> 10 s (gas-spec rule)
 // ═══════════════════════════════════════════════════════
 
 /* Drive tree (spec §5.1): [propertyKey, folderName, parentPropertyKey|null] */
@@ -38,7 +39,7 @@ function runSetup() {
     console.warn('runSetup refused: not run by the script owner from the editor');
     return;
   }
-  withLock_(setup_, 30000);
+  withLock_(setup_, 10000);
 }
 
 /* An anonymous web-app call has an empty active user. */
