@@ -1,16 +1,98 @@
 <!--
   FILE    : ClientApp.html
   PROJECT : PhotoRpt — HtmlService client
-  REV     : 03
-  DATE    : 06/12/2026 12:00
+  REV     : 04
+  DATE    : 07/12/2026 08:10
   AUTHOR  : tp
   SUMMARY : Boot sequence, view switching, Login / Register / Waiting / Not approved / Home.
+            Ui = small DOM and form helpers shared by the other client partials.
   REVISION HISTORY:
   Rev 01 | 06/12/2026 08:12 | Initial creation
   Rev 02 | 06/12/2026 08:14 | Spike buttons on every account view; Open-in-browser keeps pending params
   Rev 03 | 06/12/2026 12:00 | T7 contract REV 04: LINE-only login, status routing via me(), Register/Waiting/Not approved views
+  Rev 04 | 07/12/2026 08:10 | T13: Home by role; Ui helpers; App.user / App.current / App.addRow
 -->
 <script>
+var Ui = (function () {
+  function el(id) { return document.getElementById(id); }
+
+  function trim(s) { return String(s === null || s === undefined ? '' : s).replace(/^\s+|\s+$/g, ''); }
+
+  /* Text is only ever set with textContent. */
+  function node(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined && text !== null) n.textContent = String(text);
+    return n;
+  }
+
+  function button(text, cls, onclick) {
+    var b = node('button', 'btn' + (cls ? ' ' + cls : ''), text);
+    b.type = 'button';
+    b.onclick = onclick;
+    return b;
+  }
+
+  /* options = [[value, label], ...] */
+  function fillSelect(sel, options, selected) {
+    var i;
+    var o;
+    sel.innerHTML = '';
+    for (i = 0; i < options.length; i++) {
+      o = node('option', '', options[i][1]);
+      o.value = options[i][0];
+      sel.appendChild(o);
+    }
+    sel.value = selected || '';
+    if (sel.selectedIndex < 0) sel.selectedIndex = 0;
+  }
+
+  /* Field errors use ids f-<prefix>-<name> (wrapper) and e-<prefix>-<name> (text). */
+  function fieldError(prefix, name, msg) {
+    var box = el('e-' + prefix + '-' + name);
+    var wrap = el('f-' + prefix + '-' + name);
+    box.textContent = msg || '';
+    box.hidden = !msg;
+    if (msg) wrap.classList.add('bad');
+    else wrap.classList.remove('bad');
+  }
+
+  /* Shows errs on the named fields, scrolls to the first; returns true if any. */
+  function showErrors(prefix, names, errs) {
+    var i;
+    var first = '';
+    for (i = 0; i < names.length; i++) {
+      fieldError(prefix, names[i], errs[names[i]] || '');
+      if (errs[names[i]] && !first) first = names[i];
+    }
+    if (first && el('f-' + prefix + '-' + first).scrollIntoView) el('f-' + prefix + '-' + first).scrollIntoView();
+    return !!first;
+  }
+
+  function serverInvalid(prefix, names, detail, messages) {
+    var errs = {};
+    if (names.indexOf(detail) === -1) {
+      Banner.show('Some details are not valid. Check the form.');
+      return;
+    }
+    errs[detail] = (messages && messages[detail]) || 'Please check this field.';
+    showErrors(prefix, names, errs);
+  }
+
+  /* "2026-12-07T08:00:00+07:00" -> "07 Dec 2026 08:00" (shown as the server wrote it) */
+  function when(iso) {
+    var M = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    var m = /^(\d{4})-(\d\d)-(\d\d)[T ](\d\d):(\d\d)/.exec(String(iso || ''));
+    if (!m) return String(iso || '');
+    return m[3] + ' ' + M[Number(m[2]) - 1] + ' ' + m[1] + ' ' + m[4] + ':' + m[5];
+  }
+
+  return {
+    el: el, trim: trim, node: node, button: button, fillSelect: fillSelect,
+    fieldError: fieldError, showErrors: showErrors, serverInvalid: serverInvalid, when: when
+  };
+}());
+
 var App = (function () {
   var LOGIN_REFRESH_MS = 8 * 60 * 1000;
   var LOGIN_STALE_MS = 9.5 * 60 * 1000; /* state TTL is 10 min */
@@ -125,7 +207,12 @@ var App = (function () {
     addRow(dl, 'Position', u.position);
     addRow(dl, 'Party', partyLabel(u));
     addRow(dl, 'Company', u.company_name);
+    el('home-new').hidden = u.role !== 'VENDOR';
+    el('home-users').hidden = u.role !== 'ADMIN';
+    el('home-companies').hidden = u.role !== 'ADMIN';
+    el('home-reports').textContent = u.role === 'VENDOR' ? 'My reports' : 'Reports';
     show('home');
+    if (u.role === 'ADMIN') Admin.loadPendingCount();
   }
 
   function showWaiting() {
@@ -375,6 +462,8 @@ var App = (function () {
     el('reg-form').onsubmit = submitRegister;
     onClickAll('input[name=reg-party]', function () { setFieldError('party', ''); loadCompanies(this.value, ''); });
     el('home-logout').onclick = function () { logout(this); };
+    el('home-users').onclick = function () { Banner.hide(); Admin.openUsers(); };
+    el('home-companies').onclick = function () { Banner.hide(); Admin.openCompanies(); };
     onClickAll('.open-s1', function () { Spikes.openS1(); });
     onClickAll('.open-s7', function () { Spikes.openS7(); });
     document.addEventListener('visibilitychange', checkLinkAge);
@@ -399,6 +488,9 @@ var App = (function () {
     show: show,
     goHome: goHome,
     inLine: inLine,
+    addRow: addRow,
+    user: function () { return user; },
+    current: function () { return current; },
     onLeave: function (name, fn) { leaveHooks[name] = fn; }
   };
 }());

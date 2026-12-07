@@ -1,0 +1,646 @@
+<!--
+  FILE    : ClientAdmin.html
+  PROJECT : PhotoRpt — HtmlService client
+  REV     : 02
+  DATE    : 07/12/2026 09:05
+  AUTHOR  : tp
+  SUMMARY : ADMIN screens: Users (pending approval, edit) and Companies (list,
+            add, edit). Contract day2-interface REV 01.
+  REVISION HISTORY:
+  Rev 01 | 07/12/2026 08:10 | Initial creation (T13)
+  Rev 02 | 07/12/2026 09:05 | qa: a failed approve / reject also re-enables a card rebuilt meanwhile
+-->
+<section id="view-users" class="view wide" hidden>
+  <button type="button" id="users-back" class="btn btn-quiet">&larr; Home</button>
+  <h1>Users</h1>
+  <p id="users-msg" class="success" role="status" hidden></p>
+  <div id="users-conflict" class="notice" role="alert" hidden>
+    <p>This was changed by someone else. Reload and try again.</p>
+    <button type="button" id="users-reload" class="btn">Reload</button>
+  </div>
+  <p id="users-loading" class="muted" hidden>Loading&hellip;</p>
+  <button type="button" id="users-retry" class="btn" hidden>Try again</button>
+  <div id="users-body" hidden>
+    <h2>Pending</h2>
+    <p id="users-pending-empty" class="muted" hidden>No one is waiting.</p>
+    <div id="users-pending" class="list"></div>
+    <h2>All other users</h2>
+    <p id="users-others-empty" class="muted" hidden>No other users.</p>
+    <div id="users-others" class="list"></div>
+  </div>
+</section>
+
+<section id="view-useredit" class="view" hidden>
+  <button type="button" id="ue-back" class="btn btn-quiet">&larr; Users</button>
+  <h1>Edit user</h1>
+  <div id="ue-conflict" class="notice" role="alert" hidden>
+    <p>This was changed by someone else. Reload and try again.</p>
+    <button type="button" id="ue-reload" class="btn">Reload</button>
+  </div>
+  <form id="ue-form" novalidate>
+    <div class="field" id="f-ue-full_name">
+      <label for="ue-full_name">Full name</label>
+      <input type="text" id="ue-full_name" maxlength="100">
+      <div class="err" id="e-ue-full_name" hidden></div>
+    </div>
+    <div class="field" id="f-ue-position">
+      <label for="ue-position">Position</label>
+      <input type="text" id="ue-position" maxlength="100">
+      <div class="err" id="e-ue-position" hidden></div>
+    </div>
+    <div class="field" id="f-ue-role">
+      <label for="ue-role">Role</label>
+      <select id="ue-role"></select>
+      <div class="err" id="e-ue-role" hidden></div>
+    </div>
+    <div class="field" id="f-ue-company_id">
+      <label for="ue-company_id">Company</label>
+      <select id="ue-company_id"></select>
+      <div class="err" id="e-ue-company_id" hidden></div>
+    </div>
+    <div class="field" id="f-ue-email">
+      <label for="ue-email">Email</label>
+      <input type="email" id="ue-email">
+      <div class="err" id="e-ue-email" hidden></div>
+    </div>
+    <div class="field" id="f-ue-phone">
+      <label for="ue-phone">Phone</label>
+      <input type="tel" id="ue-phone">
+      <div class="err" id="e-ue-phone" hidden></div>
+    </div>
+    <div class="field" id="f-ue-status">
+      <label for="ue-status">Status</label>
+      <select id="ue-status"></select>
+      <div class="err" id="e-ue-status" hidden></div>
+    </div>
+    <p id="ue-admin-note" class="muted" hidden>An admin's role and status cannot be changed.</p>
+    <button type="submit" id="ue-save" class="btn btn-primary">Save</button>
+  </form>
+</section>
+
+<section id="view-companies" class="view wide" hidden>
+  <button type="button" id="co-back" class="btn btn-quiet">&larr; Home</button>
+  <h1>Companies</h1>
+  <p id="co-msg" class="success" role="status" hidden></p>
+  <button type="button" id="co-add" class="btn btn-primary" disabled>Add company</button>
+  <p id="co-loading" class="muted" hidden>Loading&hellip;</p>
+  <button type="button" id="co-retry" class="btn" hidden>Try again</button>
+  <p id="co-empty" class="muted" hidden>No companies yet.</p>
+  <div id="co-list" class="list"></div>
+</section>
+
+<section id="view-companyedit" class="view" hidden>
+  <button type="button" id="ce-back" class="btn btn-quiet">&larr; Companies</button>
+  <h1 id="ce-title">Add company</h1>
+  <div id="ce-conflict" class="notice" role="alert" hidden>
+    <p>This was changed by someone else. Reload and try again.</p>
+    <button type="button" id="ce-reload" class="btn">Reload</button>
+  </div>
+  <form id="ce-form" novalidate>
+    <div class="field" id="f-ce-company_name">
+      <label for="ce-company_name">Company name</label>
+      <input type="text" id="ce-company_name" maxlength="100">
+      <div class="err" id="e-ce-company_name" hidden></div>
+    </div>
+    <div class="field" id="f-ce-short_code">
+      <label for="ce-short_code">Short code</label>
+      <input type="text" id="ce-short_code" maxlength="10" autocapitalize="characters" autocomplete="off">
+      <div class="muted">2 to 10 letters or numbers.</div>
+      <div class="err" id="e-ce-short_code" hidden></div>
+    </div>
+    <div class="field" id="f-ce-party">
+      <label for="ce-party">Party</label>
+      <select id="ce-party"></select>
+      <div class="err" id="e-ce-party" hidden></div>
+    </div>
+    <div class="field" id="f-ce-status">
+      <label for="ce-status">Status</label>
+      <select id="ce-status"></select>
+      <div class="err" id="e-ce-status" hidden></div>
+    </div>
+    <button type="submit" id="ce-save" class="btn btn-primary">Save</button>
+  </form>
+</section>
+
+<script>
+var Admin = (function () {
+  var ROLE_LABEL = {
+    VENDOR: 'Vendor / Subcontractor',
+    CONTRACTOR: 'Sinopec (Contractor)',
+    OWNER: 'PTT / WTL (Owner)',
+    VIEWER: 'Viewer',
+    ADMIN: 'Admin'
+  };
+  var ASSIGNABLE = ['VENDOR', 'CONTRACTOR', 'OWNER', 'VIEWER'];
+  var PARTIES = ['VENDOR', 'CONTRACTOR', 'OWNER'];
+  var STATUS_BADGE = { ACTIVE: 'ok', PENDING: 'warn', REJECTED: 'bad', DISABLED: 'bad', INACTIVE: 'bad' };
+  var UE_FIELDS = ['full_name', 'position', 'role', 'company_id', 'email', 'phone', 'status'];
+  var CE_FIELDS = ['company_name', 'short_code', 'party', 'status'];
+  var ARM_MS = 4000;
+
+  var el = Ui.el;
+  var users = [];
+  var companies = [];
+  var picks = {};      /* user_id -> {role, company_id} chosen but not yet saved */
+  var busy = {};       /* user_id -> true while approve / reject is in flight */
+  var usersSeq = 0;
+  var coSeq = 0;
+  var countSeq = 0;
+  var editing = null;  /* user being edited */
+  var editingCo = null;
+  var saving = false;
+
+  /* ---------- shared ---------- */
+  function roleOptions(placeholder) {
+    var out = placeholder ? [['', 'Select role']] : [];
+    var i;
+    for (i = 0; i < ASSIGNABLE.length; i++) out.push([ASSIGNABLE[i], ROLE_LABEL[ASSIGNABLE[i]]]);
+    return out;
+  }
+
+  /* ACTIVE companies allowed for a role: party must match, except VIEWER / ADMIN. */
+  function companyOptions(role) {
+    var out = [['', 'Select company']];
+    var i;
+    var c;
+    for (i = 0; i < companies.length; i++) {
+      c = companies[i];
+      if (c.status !== 'ACTIVE') continue;
+      if (role !== 'VIEWER' && role !== 'ADMIN' && c.party !== role) continue;
+      out.push([c.company_id, c.company_name]);
+    }
+    return out;
+  }
+
+  function badge(status) {
+    return Ui.node('span', 'badge ' + (STATUS_BADGE[status] || ''), status);
+  }
+
+  function indexOfId(list, key, id) {
+    var i;
+    for (i = 0; i < list.length; i++) if (list[i][key] === id) return i;
+    return -1;
+  }
+
+  function putUser(u) {
+    var i = indexOfId(users, 'user_id', u.user_id);
+    var k;
+    if (i === -1) {
+      users.push(u);
+      return;
+    }
+    /* keep list-only fields (registered_at, ...) the answer may not carry */
+    for (k in u) if (u.hasOwnProperty(k)) users[i][k] = u[k];
+  }
+
+  /* ---------- pending count on Home ---------- */
+  function loadPendingCount() {
+    var seq = ++countSeq;
+    el('home-users-count').hidden = true;
+    rpc('userList', {}, function (res) {
+      var n = 0;
+      var i;
+      if (seq !== countSeq || !res.ok || !res.data) return;
+      for (i = 0; i < res.data.length; i++) if (res.data[i].status === 'PENDING') n++;
+      el('home-users-count').textContent = n + ' pending';
+      el('home-users-count').hidden = n === 0;
+    });
+  }
+
+  /* ---------- users list ---------- */
+  function usersMessage(msg) {
+    el('users-msg').textContent = msg || '';
+    el('users-msg').hidden = !msg;
+  }
+
+  function loadUsers() {
+    var seq = ++usersSeq;
+    var left = 2;
+    var failed = false;
+    var gotUsers = null;
+    var gotCompanies = null;
+
+    function part(res) {
+      if (seq !== usersSeq) return;
+      if (!res.ok || !res.data) failed = true;
+      if (--left) return;
+      el('users-loading').hidden = true;
+      if (failed) {
+        el('users-retry').hidden = false;
+        return;
+      }
+      users = gotUsers;
+      companies = gotCompanies;
+      picks = {};
+      busy = {};
+      el('users-body').hidden = false;
+      renderUsers();
+    }
+
+    usersMessage('');
+    el('users-conflict').hidden = true;
+    el('users-retry').hidden = true;
+    el('users-body').hidden = true;
+    el('users-loading').hidden = false;
+    rpc('userList', {}, function (res) { gotUsers = res.data; part(res); });
+    rpc('companyAdminList', {}, function (res) { gotCompanies = res.data; part(res); });
+  }
+
+  function openUsers() {
+    App.show('users');
+    loadUsers();
+  }
+
+  function userDetails(u) {
+    var dl = Ui.node('dl', 'kv');
+    App.addRow(dl, 'Position', u.position);
+    App.addRow(dl, 'Role', ROLE_LABEL[u.status === 'PENDING' ? (u.party || u.role) : (u.role || u.party)] || u.role);
+    App.addRow(dl, 'Company', u.company_name);
+    App.addRow(dl, 'Email', u.email);
+    App.addRow(dl, 'Phone', u.phone);
+    if (u.status === 'PENDING') App.addRow(dl, 'Registered', Ui.when(u.registered_at));
+    return dl;
+  }
+
+  function labelled(text, control) {
+    var wrap = Ui.node('div', 'field');
+    var label = Ui.node('label', '', text);
+    label.appendChild(control);
+    wrap.appendChild(label);
+    return wrap;
+  }
+
+  /* Role + company pickers, Approve, and (PENDING only) Reject with a second tap. */
+  function approveBlock(u, card) {
+    var id = u.user_id;
+    var pick = picks[id] || { role: u.party || u.role || '', company_id: u.company_id || '' };
+    var role = Ui.node('select', 'pick-role');
+    var comp = Ui.node('select', 'pick-company');
+    var err = Ui.node('p', 'err card-err');
+    var row = Ui.node('div', 'btn-row');
+    var approve;
+    var reject = null;
+    var armed = null;
+
+    function remember() { picks[id] = { role: role.value, company_id: comp.value }; }
+
+    function fail(msg) {
+      err.textContent = msg;
+      err.hidden = !msg;
+    }
+
+    function setBusy(on) {
+      busy[id] = on;
+      role.disabled = on;
+      comp.disabled = on;
+      approve.disabled = on;
+      if (reject) reject.disabled = on;
+    }
+
+    function disarm() {
+      clearTimeout(armed);
+      armed = null;
+      reject.textContent = 'Reject';
+      reject.classList.remove('armed');
+    }
+
+    function answered(res, done) {
+      var now;
+      setBusy(false);
+      /* another answer may have rebuilt the list while this one was in flight */
+      if (!res.ok && !card.parentNode) renderUsers();
+      if (res.ok && res.data) {
+        delete picks[id];
+        putUser(res.data);
+        renderUsers();
+        usersMessage(done + ': ' + (res.data.full_name || res.data.display_name));
+        window.scrollTo(0, 0);
+      } else if (res.err === 'Conflict') {
+        usersMessage('');
+        el('users-conflict').hidden = false;
+        window.scrollTo(0, 0);
+      } else if (res.err === 'Invalid') {
+        now = document.querySelector('#view-users .user-card[data-user="' + id + '"] .card-err');
+        if (now) {
+          now.textContent = res.detail === 'role' ? 'Check the role.' : 'Check the company.';
+          now.hidden = false;
+        }
+      }
+    }
+
+    Ui.fillSelect(role, roleOptions(true), pick.role);
+    Ui.fillSelect(comp, companyOptions(role.value), pick.company_id);
+    role.onchange = function () {
+      Ui.fillSelect(comp, companyOptions(role.value), comp.value);
+      fail('');
+      remember();
+    };
+    comp.onchange = function () { fail(''); remember(); };
+    err.hidden = true;
+
+    approve = Ui.button('Approve', 'btn-primary act-approve', function () {
+      if (busy[id]) return;
+      if (reject) disarm();
+      if (!role.value) { fail('Choose a role.'); return; }
+      if (!comp.value) { fail('Choose a company.'); return; }
+      fail('');
+      usersMessage('');
+      Banner.hide();
+      remember();
+      setBusy(true);
+      rpc('userApprove', { user_id: id, role: role.value, company_id: comp.value }, function (res) {
+        answered(res, 'Approved');
+      });
+    });
+    row.appendChild(approve);
+
+    if (u.status === 'PENDING') {
+      reject = Ui.button('Reject', 'btn-danger act-reject', function () {
+        if (busy[id]) return;
+        if (!armed) {
+          reject.textContent = 'Tap again to reject';
+          reject.classList.add('armed');
+          armed = setTimeout(disarm, ARM_MS);
+          return;
+        }
+        disarm();
+        fail('');
+        usersMessage('');
+        Banner.hide();
+        setBusy(true);
+        rpc('userReject', { user_id: id }, function (res) { answered(res, 'Rejected'); });
+      });
+      row.appendChild(reject);
+    }
+
+    card.appendChild(labelled('Role', role));
+    card.appendChild(labelled('Company', comp));
+    card.appendChild(err);
+    card.appendChild(row);
+    if (busy[id]) setBusy(true);
+  }
+
+  function userCard(u) {
+    var card = Ui.node('div', 'card user-card');
+    var title = Ui.node('h3', '', u.full_name || u.display_name);
+    var line = Ui.node('p', '');
+    card.setAttribute('data-user', u.user_id);
+    line.appendChild(badge(u.status));
+    card.appendChild(title);
+    card.appendChild(line);
+    card.appendChild(userDetails(u));
+    if (u.status === 'PENDING' || u.status === 'REJECTED') approveBlock(u, card);
+    if (u.status === 'ACTIVE' || u.status === 'DISABLED') {
+      card.appendChild(Ui.button('Edit', 'act-edit', function () { openUserEdit(u); }));
+    }
+    return card;
+  }
+
+  function renderUsers() {
+    var pending = el('users-pending');
+    var others = el('users-others');
+    var i;
+    pending.innerHTML = '';
+    others.innerHTML = '';
+    for (i = 0; i < users.length; i++) {
+      (users[i].status === 'PENDING' ? pending : others).appendChild(userCard(users[i]));
+    }
+    el('users-pending-empty').hidden = pending.childNodes.length > 0;
+    el('users-others-empty').hidden = others.childNodes.length > 0;
+  }
+
+  /* ---------- user edit ---------- */
+  function setUserSaving(on) {
+    saving = on;
+    el('ue-save').disabled = on;
+    el('ue-back').disabled = on;
+    el('ue-save').textContent = on ? 'Saving…' : 'Save';
+  }
+
+  function openUserEdit(u) {
+    var isAdmin = u.role === 'ADMIN';
+    editing = u;
+    Banner.hide();
+    usersMessage('');
+    setUserSaving(false);
+    el('ue-conflict').hidden = true;
+    Ui.showErrors('ue', UE_FIELDS, {});
+    el('ue-full_name').value = u.full_name || '';
+    el('ue-position').value = u.position || '';
+    el('ue-email').value = u.email || '';
+    el('ue-phone').value = u.phone || '';
+    Ui.fillSelect(el('ue-role'), isAdmin ? [['ADMIN', ROLE_LABEL.ADMIN]] : roleOptions(true), u.role);
+    Ui.fillSelect(el('ue-company_id'), companyOptions(u.role), u.company_id);
+    Ui.fillSelect(el('ue-status'), [['ACTIVE', 'Active'], ['DISABLED', 'Disabled']], u.status);
+    el('ue-role').disabled = isAdmin;
+    el('ue-status').disabled = isAdmin;
+    el('ue-admin-note').hidden = !isAdmin;
+    App.show('useredit');
+  }
+
+  function checkUser(v) {
+    var errs = {};
+    if (!v.full_name) errs.full_name = 'Enter the full name.';
+    if (!v.position) errs.position = 'Enter the position.';
+    if (!v.role) errs.role = 'Choose a role.';
+    if (!v.company_id) errs.company_id = 'Choose a company.';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email)) errs.email = 'Enter a valid email.';
+    if (!/^0\d{9}$/.test(v.phone) && !/^\+66\d{9}$/.test(v.phone)) errs.phone = 'Use 0812345678 or +66812345678.';
+    return errs;
+  }
+
+  function submitUser(ev) {
+    var v;
+    if (ev && ev.preventDefault) ev.preventDefault();
+    if (saving || !editing) return false;
+    v = {
+      user_id: editing.user_id,
+      full_name: Ui.trim(el('ue-full_name').value),
+      position: Ui.trim(el('ue-position').value),
+      role: el('ue-role').value,
+      company_id: el('ue-company_id').value,
+      email: Ui.trim(el('ue-email').value),
+      phone: el('ue-phone').value.replace(/[\s-]/g, ''),
+      status: el('ue-status').value
+    };
+    el('ue-conflict').hidden = true;
+    if (Ui.showErrors('ue', UE_FIELDS, checkUser(v))) return false;
+    Banner.hide();
+    setUserSaving(true);
+    rpc('userUpdate', v, function (res) {
+      setUserSaving(false);
+      if (res.ok && res.data) {
+        putUser(res.data);
+        renderUsers();
+        App.show('users');
+        usersMessage('Saved: ' + (res.data.full_name || res.data.display_name));
+      } else if (res.err === 'Conflict') {
+        el('ue-conflict').hidden = false;
+        window.scrollTo(0, 0);
+      } else if (res.err === 'Invalid') {
+        Ui.serverInvalid('ue', UE_FIELDS, res.detail);
+      }
+    });
+    return false;
+  }
+
+  /* ---------- companies ---------- */
+  function coMessage(msg) {
+    el('co-msg').textContent = msg || '';
+    el('co-msg').hidden = !msg;
+  }
+
+  function sortCompanies() {
+    companies.sort(function (a, b) {
+      var x = a.company_name.toLowerCase();
+      var y = b.company_name.toLowerCase();
+      return x < y ? -1 : (x > y ? 1 : 0);
+    });
+  }
+
+  function companyCard(c) {
+    var card = Ui.node('div', 'card company-card');
+    var line = Ui.node('p', '');
+    card.setAttribute('data-company', c.company_id);
+    card.appendChild(Ui.node('h3', '', c.company_name));
+    line.appendChild(badge(c.status));
+    line.appendChild(document.createTextNode(' ' + c.short_code + ' · ' + (ROLE_LABEL[c.party] || c.party)));
+    card.appendChild(line);
+    card.appendChild(Ui.button('Edit', 'act-edit', function () { openCompanyEdit(c); }));
+    return card;
+  }
+
+  function renderCompanies() {
+    var box = el('co-list');
+    var i;
+    box.innerHTML = '';
+    for (i = 0; i < companies.length; i++) box.appendChild(companyCard(companies[i]));
+    el('co-empty').hidden = companies.length > 0;
+  }
+
+  function loadCompanies() {
+    var seq = ++coSeq;
+    coMessage('');
+    el('co-list').innerHTML = '';
+    el('co-empty').hidden = true;
+    el('co-retry').hidden = true;
+    el('co-add').disabled = true;
+    el('co-loading').hidden = false;
+    rpc('companyAdminList', {}, function (res) {
+      if (seq !== coSeq) return;
+      el('co-loading').hidden = true;
+      if (!res.ok || !res.data) {
+        el('co-retry').hidden = false;
+        return;
+      }
+      companies = res.data;
+      el('co-add').disabled = false;
+      renderCompanies();
+    });
+  }
+
+  function openCompanies() {
+    App.show('companies');
+    loadCompanies();
+  }
+
+  function setCompanySaving(on) {
+    saving = on;
+    el('ce-save').disabled = on;
+    el('ce-back').disabled = on;
+    el('ce-save').textContent = on ? 'Saving…' : 'Save';
+  }
+
+  function openCompanyEdit(c) {
+    var options = [['', 'Select party']];
+    var i;
+    for (i = 0; i < PARTIES.length; i++) options.push([PARTIES[i], ROLE_LABEL[PARTIES[i]]]);
+    editingCo = c || null;
+    Banner.hide();
+    coMessage('');
+    setCompanySaving(false);
+    el('ce-conflict').hidden = true;
+    Ui.showErrors('ce', CE_FIELDS, {});
+    el('ce-title').textContent = c ? 'Edit company' : 'Add company';
+    el('ce-company_name').value = c ? c.company_name : '';
+    el('ce-short_code').value = c ? c.short_code : '';
+    Ui.fillSelect(el('ce-party'), options, c ? c.party : '');
+    el('ce-party').disabled = !!c;
+    Ui.fillSelect(el('ce-status'), [['ACTIVE', 'Active'], ['INACTIVE', 'Inactive']], c ? c.status : 'ACTIVE');
+    App.show('companyedit');
+  }
+
+  function checkCompany(v) {
+    var errs = {};
+    if (!v.company_name) errs.company_name = 'Enter the company name.';
+    if (!/^[A-Z0-9]{2,10}$/.test(v.short_code)) errs.short_code = 'Use 2 to 10 letters or numbers.';
+    if (!v.party) errs.party = 'Choose a party.';
+    return errs;
+  }
+
+  function submitCompany(ev) {
+    var v;
+    if (ev && ev.preventDefault) ev.preventDefault();
+    if (saving) return false;
+    v = {
+      company_name: Ui.trim(el('ce-company_name').value),
+      short_code: Ui.trim(el('ce-short_code').value).toUpperCase(),
+      party: el('ce-party').value,
+      status: el('ce-status').value
+    };
+    if (editingCo) v.company_id = editingCo.company_id;
+    el('ce-conflict').hidden = true;
+    if (Ui.showErrors('ce', CE_FIELDS, checkCompany(v))) return false;
+    Banner.hide();
+    setCompanySaving(true);
+    rpc('companySave', v, function (res) {
+      var i;
+      setCompanySaving(false);
+      if (res.ok && res.data) {
+        i = indexOfId(companies, 'company_id', res.data.company_id);
+        if (i === -1) companies.push(res.data);
+        else companies[i] = res.data;
+        sortCompanies();
+        renderCompanies();
+        App.show('companies');
+        coMessage('Saved: ' + res.data.company_name);
+      } else if (res.err === 'Conflict') {
+        el('ce-conflict').hidden = false;
+        window.scrollTo(0, 0);
+      } else if (res.err === 'Invalid') {
+        Ui.serverInvalid('ce', CE_FIELDS, res.detail, {
+          company_name: 'Check the name. It may already be used.',
+          short_code: 'Check the short code. It may already be used.'
+        });
+      }
+    });
+    return false;
+  }
+
+  function init() {
+    el('users-back').onclick = function () { Banner.hide(); App.goHome(); };
+    el('users-retry').onclick = function () { Banner.hide(); loadUsers(); };
+    el('users-reload').onclick = function () { Banner.hide(); loadUsers(); };
+    el('ue-back').onclick = function () { Banner.hide(); App.show('users'); };
+    el('ue-reload').onclick = openUsers;
+    el('ue-form').onsubmit = submitUser;
+    el('ue-role').onchange = function () {
+      Ui.fillSelect(el('ue-company_id'), companyOptions(this.value), el('ue-company_id').value);
+    };
+    el('co-back').onclick = function () { Banner.hide(); App.goHome(); };
+    el('co-retry').onclick = function () { Banner.hide(); loadCompanies(); };
+    el('co-add').onclick = function () { openCompanyEdit(null); };
+    el('ce-back').onclick = function () { Banner.hide(); App.show('companies'); };
+    el('ce-reload').onclick = openCompanies;
+    el('ce-form').onsubmit = submitCompany;
+  }
+
+  window.addEventListener('load', init);
+
+  return {
+    loadPendingCount: loadPendingCount,
+    openUsers: openUsers,
+    openCompanies: openCompanies
+  };
+}());
+</script>

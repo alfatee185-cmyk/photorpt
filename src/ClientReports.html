@@ -1,0 +1,640 @@
+<!--
+  FILE    : ClientReports.html
+  PROJECT : PhotoRpt — HtmlService client
+  REV     : 02
+  DATE    : 07/12/2026 08:45
+  AUTHOR  : tp
+  SUMMARY : Reports list, Detail (read-only header) and New / Edit report form.
+            Contract day2-interface REV 01.
+  REVISION HISTORY:
+  Rev 01 | 07/12/2026 08:25 | Initial creation (T14)
+  Rev 02 | 07/12/2026 08:45 | qa: System/Package comes back when Discipline is changed back
+-->
+<section id="view-reports" class="view wide" hidden>
+  <button type="button" id="rl-back" class="btn btn-quiet">&larr; Home</button>
+  <h1 id="rl-title">Reports</h1>
+  <form id="rl-form" novalidate>
+    <div class="field">
+      <label for="rl-status">Status</label>
+      <select id="rl-status">
+        <option value="">All</option>
+        <option value="DRAFT">Draft</option>
+        <option value="PENDING_SINOPEC">Waiting Sinopec</option>
+        <option value="PENDING_PTT">Waiting PTT / WTL</option>
+        <option value="COMPLETED">Completed</option>
+        <option value="VOID">Void</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="rl-text">Search number, title or station</label>
+      <input type="search" id="rl-text" maxlength="100" autocomplete="off">
+    </div>
+    <button type="submit" id="rl-search" class="btn">Search</button>
+  </form>
+  <p id="rl-loading" class="muted" hidden>Loading&hellip;</p>
+  <button type="button" id="rl-retry" class="btn" hidden>Try again</button>
+  <p id="rl-empty" class="muted" hidden>No reports found.</p>
+  <div id="rl-list" class="list"></div>
+  <p id="rl-limit" class="muted" hidden>Showing the newest 200. Search to find older reports.</p>
+</section>
+
+<section id="view-report" class="view" hidden>
+  <button type="button" id="rd-back" class="btn btn-quiet">&larr; Reports</button>
+  <h1 id="rd-title">Report</h1>
+  <p id="rd-msg" class="success" role="status" hidden></p>
+  <p id="rd-loading" class="muted" hidden>Loading&hellip;</p>
+  <button type="button" id="rd-retry" class="btn" hidden>Try again</button>
+  <div id="rd-card-box" class="card" hidden><dl id="rd-card" class="kv"></dl></div>
+  <button type="button" id="rd-edit" class="btn btn-primary" hidden>Edit</button>
+</section>
+
+<section id="view-reportform" class="view" hidden>
+  <button type="button" id="rf-back" class="btn btn-quiet">&larr; Back</button>
+  <h1 id="rf-heading">New report</h1>
+  <p id="rf-number" class="muted" hidden></p>
+  <p id="rf-note" class="notice" role="status" hidden></p>
+  <div id="rf-conflict" class="notice" role="alert" hidden>
+    <p>This was changed by someone else. Reload and try again.</p>
+    <button type="button" id="rf-reload" class="btn">Reload</button>
+  </div>
+  <form id="rf-form" novalidate>
+    <div class="field" id="f-rf-station_kp">
+      <label for="rf-station_kp">Station / KP</label>
+      <input type="text" id="rf-station_kp" maxlength="40" autocomplete="off" autocapitalize="characters" placeholder="BV5.8 or KP12+345">
+      <div id="rf-suggest" class="suggest" hidden></div>
+      <div class="err" id="e-rf-station_kp" hidden></div>
+    </div>
+    <div class="field" id="f-rf-discipline">
+      <label for="rf-discipline">Discipline</label>
+      <select id="rf-discipline"></select>
+      <div class="err" id="e-rf-discipline" hidden></div>
+    </div>
+    <p id="rf-renumber" class="notice" role="status" hidden>Saving will give this report a new number.</p>
+    <div class="field" id="f-rf-system_package">
+      <label for="rf-system_package">System / Package (optional)</label>
+      <select id="rf-system_package"></select>
+      <div class="err" id="e-rf-system_package" hidden></div>
+    </div>
+    <p id="rf-master-loading" class="muted" hidden>Loading lists&hellip;</p>
+    <button type="button" id="rf-master-retry" class="btn" hidden>Load lists again</button>
+    <div class="field" id="f-rf-inspection_at">
+      <label for="rf-inspection_at">Inspection date and time</label>
+      <input type="datetime-local" id="rf-inspection_at">
+      <div class="err" id="e-rf-inspection_at" hidden></div>
+    </div>
+    <div class="field" id="f-rf-title">
+      <label for="rf-title">Title / inspection item</label>
+      <input type="text" id="rf-title" maxlength="200">
+      <div class="err" id="e-rf-title" hidden></div>
+    </div>
+    <div class="field" id="f-rf-remarks">
+      <label for="rf-remarks">Remarks (optional)</label>
+      <textarea id="rf-remarks" maxlength="1000"></textarea>
+      <div class="err" id="e-rf-remarks" hidden></div>
+    </div>
+    <button type="submit" id="rf-save" class="btn btn-primary">Save</button>
+  </form>
+</section>
+
+<script>
+var Reports = (function () {
+  var STATUS_LABEL = {
+    DRAFT: 'Draft',
+    PENDING_SINOPEC: 'Waiting Sinopec',
+    PENDING_PTT: 'Waiting PTT / WTL',
+    COMPLETED: 'Completed',
+    VOID: 'Void'
+  };
+  var STATUS_BADGE = { PENDING_SINOPEC: 'warn', PENDING_PTT: 'warn', COMPLETED: 'ok', VOID: 'bad' };
+  var FIELDS = ['station_kp', 'discipline', 'system_package', 'inspection_at', 'title', 'remarks'];
+  var LIST_MAX = 200;
+  var SUGGEST_MAX = 8;
+
+  var el = Ui.el;
+  var listSeq = 0;
+  var detailSeq = 0;
+  var detailId = '';
+  var report = null;      /* report shown in Detail */
+  var editing = null;     /* report being edited; null = new */
+  var formSeq = 0;
+  var masters = null;
+  var mastersBusy = false;
+  var want = { discipline: '', system_package: '' };
+  var dateShown = '';     /* value put into the date input, to send the stored text if untouched */
+  var saving = false;
+  /*
+   * A new report keeps one client-made id until the server confirms it, so a
+   * retry after a timeout cannot make a second report. values / sent survive
+   * leaving the form.
+   */
+  var draft = null;       /* {user_id, report_id, values, sent} */
+
+  /* ---------- helpers ---------- */
+  function statusText(s) { return STATUS_LABEL[s] || s; }
+
+  function badge(s) { return Ui.node('span', 'badge ' + (STATUS_BADGE[s] || ''), statusText(s)); }
+
+  function newId() {
+    var b = [];
+    var hex = '';
+    var i;
+    var a;
+    if (window.crypto && window.crypto.getRandomValues) {
+      a = new Uint8Array(16);
+      window.crypto.getRandomValues(a);
+      for (i = 0; i < 16; i++) b.push(a[i]);
+    } else {
+      for (i = 0; i < 16; i++) b.push(Math.floor(Math.random() * 256));
+    }
+    b[6] = (b[6] % 16) + 64;
+    b[8] = (b[8] % 64) + 128;
+    for (i = 0; i < 16; i++) {
+      hex += (b[i] < 16 ? '0' : '') + b[i].toString(16);
+      if (i === 3 || i === 5 || i === 7 || i === 9) hex += '-';
+    }
+    return hex;
+  }
+
+  function two(n) { return (n < 10 ? '0' : '') + n; }
+
+  /* Date -> value of a datetime-local input (device time) */
+  function localValue(d) {
+    return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()) + 'T' + two(d.getHours()) + ':' + two(d.getMinutes());
+  }
+
+  /* input value -> ISO with the device offset, e.g. 2026-12-07T08:30:00+07:00 */
+  function isoFromLocal(v) {
+    var m = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)/.exec(v);
+    var off;
+    if (!m) return '';
+    off = -new Date(m[1], m[2] - 1, m[3], m[4], m[5]).getTimezoneOffset();
+    return m[0] + ':00' + (off < 0 ? '-' : '+') + two(Math.floor(Math.abs(off) / 60)) + ':' + two(Math.abs(off) % 60);
+  }
+
+  /* ---------- list ---------- */
+  function card(r) {
+    var b = Ui.node('button', 'card report-card');
+    var line = Ui.node('span', 'line');
+    b.type = 'button';
+    b.setAttribute('data-report', r.report_id);
+    b.appendChild(Ui.node('strong', 'line', r.display_no));
+    b.appendChild(Ui.node('span', 'line', r.title));
+    b.appendChild(Ui.node('span', 'line muted', r.station_kp + ' · ' + Ui.when(r.inspection_at)));
+    line.appendChild(badge(r.status));
+    b.appendChild(line);
+    b.onclick = function () { openDetail(r.report_id); };
+    return b;
+  }
+
+  function loadList() {
+    var seq = ++listSeq;
+    var box = el('rl-list');
+    box.innerHTML = '';
+    el('rl-empty').hidden = true;
+    el('rl-limit').hidden = true;
+    el('rl-retry').hidden = true;
+    el('rl-loading').hidden = false;
+    rpc('reportList', { status: el('rl-status').value, text: Ui.trim(el('rl-text').value) }, function (res) {
+      var i;
+      if (seq !== listSeq) return;
+      el('rl-loading').hidden = true;
+      if (!res.ok || !res.data) {
+        el('rl-retry').hidden = false;
+        return;
+      }
+      for (i = 0; i < res.data.length; i++) box.appendChild(card(res.data[i]));
+      el('rl-empty').hidden = res.data.length > 0;
+      el('rl-limit').hidden = res.data.length < LIST_MAX;
+    });
+  }
+
+  function openList() {
+    var u = App.user() || {};
+    el('rl-title').textContent = u.role === 'VENDOR' ? 'My reports' : 'Reports';
+    App.show('reports');
+    loadList();
+  }
+
+  /* ---------- detail ---------- */
+  function detailMessage(msg) {
+    el('rd-msg').textContent = msg || '';
+    el('rd-msg').hidden = !msg;
+  }
+
+  function showReport(r) {
+    var u = App.user() || {};
+    var dl = el('rd-card');
+    detailSeq++;
+    report = r;
+    detailId = r.report_id;
+    el('rd-title').textContent = r.display_no;
+    el('rd-loading').hidden = true;
+    el('rd-retry').hidden = true;
+    el('rd-card-box').hidden = false;
+    dl.innerHTML = '';
+    App.addRow(dl, 'Status', statusText(r.status));
+    App.addRow(dl, 'Revision', 'R' + (r.rev || 0));
+    App.addRow(dl, 'Title', r.title);
+    App.addRow(dl, 'Station / KP', r.loc_type === 'OTHER' ? r.station_kp + ' (not in the location list)' : r.station_kp);
+    App.addRow(dl, 'Discipline', r.discipline);
+    App.addRow(dl, 'System / Package', r.system_package);
+    App.addRow(dl, 'Inspection', Ui.when(r.inspection_at));
+    App.addRow(dl, 'Vendor', r.vendor_name);
+    App.addRow(dl, 'Remarks', r.remarks);
+    App.addRow(dl, 'Photos', r.photo_count || 0);
+    App.addRow(dl, 'Created by', r.created_by_name);
+    App.addRow(dl, 'Created', Ui.when(r.created_at));
+    App.addRow(dl, 'Submitted', Ui.when(r.submitted_at));
+    App.addRow(dl, 'Last updated', Ui.when(r.updated_at));
+    el('rd-edit').hidden = !(u.role === 'VENDOR' && r.status === 'DRAFT');
+    App.show('report');
+  }
+
+  function loadDetail() {
+    var seq = ++detailSeq;
+    report = null;
+    el('rd-title').textContent = 'Report';
+    el('rd-card-box').hidden = true;
+    el('rd-edit').hidden = true;
+    el('rd-retry').hidden = true;
+    el('rd-loading').hidden = false;
+    rpc('reportGet', { report_id: detailId }, function (res) {
+      if (seq !== detailSeq) return;
+      el('rd-loading').hidden = true;
+      if (!res.ok || !res.data) {
+        el('rd-retry').hidden = false;
+        return;
+      }
+      if (App.current() === 'report') showReport(res.data);
+    });
+  }
+
+  function openDetail(id) {
+    Banner.hide();
+    detailId = id;
+    detailMessage('');
+    App.show('report');
+    loadDetail();
+  }
+
+  /* ---------- masters ---------- */
+  function disciplineOptions() {
+    var out = [['', 'Select discipline']];
+    var seen = {};
+    var list = masters ? masters.pkgs : [];
+    var i;
+    var d;
+    for (i = 0; i < list.length; i++) {
+      d = list[i].discipline;
+      if (!d || seen['$' + d]) continue;
+      seen['$' + d] = true;
+      out.push([d, d]);
+    }
+    if (want.discipline && !seen['$' + want.discipline]) out.push([want.discipline, want.discipline]);
+    return out;
+  }
+
+  function packageOptions(discipline) {
+    var out = [['', 'None']];
+    var seen = {};
+    var list = masters ? masters.pkgs : [];
+    var i;
+    var p;
+    for (i = 0; i < list.length; i++) {
+      p = list[i].system_package;
+      if (!p || seen['$' + p] || (discipline && list[i].discipline !== discipline)) continue;
+      seen['$' + p] = true;
+      out.push([p, p]);
+    }
+    /* keep a stored value that the list no longer offers */
+    if (editing && discipline === editing.discipline && editing.system_package && !seen['$' + editing.system_package]) {
+      out.push([editing.system_package, editing.system_package]);
+    }
+    return out;
+  }
+
+  function fillMasterSelects() {
+    Ui.fillSelect(el('rf-discipline'), disciplineOptions(), want.discipline);
+    Ui.fillSelect(el('rf-system_package'), packageOptions(el('rf-discipline').value), want.system_package);
+  }
+
+  function setFormEnabled() {
+    var ready = !!masters;
+    el('rf-discipline').disabled = !ready;
+    el('rf-system_package').disabled = !ready;
+    el('rf-save').disabled = saving || !ready;
+    el('rf-back').disabled = saving;
+    el('rf-save').textContent = saving ? 'Saving…' : 'Save';
+  }
+
+  function loadMasters() {
+    el('rf-master-retry').hidden = true;
+    el('rf-master-loading').hidden = !!masters;
+    if (mastersBusy) return;
+    mastersBusy = true;
+    rpc('masterList', {}, function (res) {
+      mastersBusy = false;
+      el('rf-master-loading').hidden = true;
+      if (res.ok && res.data && res.data.pkgs) {
+        masters = { locs: res.data.locs || [], pkgs: res.data.pkgs };
+        fillMasterSelects();
+        setFormEnabled();
+        renumberHint();
+      } else if (!masters) {
+        el('rf-master-retry').hidden = false;
+      }
+    });
+  }
+
+  /* ---------- station suggestions ---------- */
+  function hideSuggest() { el('rf-suggest').hidden = true; }
+
+  function suggestion(loc) {
+    var b = Ui.node('button', 'suggest-item', loc.name && loc.name !== loc.loc_code ? loc.loc_code + ' · ' + loc.name : loc.loc_code);
+    b.type = 'button';
+    b.setAttribute('data-code', loc.loc_code);
+    /* keep focus in the input so the list is still there when the tap lands */
+    b.onmousedown = function (ev) { ev.preventDefault(); };
+    b.onclick = function () {
+      el('rf-station_kp').value = loc.loc_code;
+      Ui.fieldError('rf', 'station_kp', '');
+      hideSuggest();
+      renumberHint();
+    };
+    return b;
+  }
+
+  function showSuggest() {
+    var q = Ui.trim(el('rf-station_kp').value).toLowerCase();
+    var box = el('rf-suggest');
+    var locs = masters ? masters.locs : [];
+    var starts = [];
+    var holds = [];
+    var i;
+    var code;
+    box.innerHTML = '';
+    if (q) {
+      for (i = 0; i < locs.length && starts.length < SUGGEST_MAX; i++) {
+        code = String(locs[i].loc_code).toLowerCase();
+        if (code === q) continue;
+        if (code.indexOf(q) === 0) starts.push(locs[i]);
+        else if (holds.length < SUGGEST_MAX && (code + ' ' + String(locs[i].name || '').toLowerCase()).indexOf(q) !== -1) holds.push(locs[i]);
+      }
+    }
+    starts = starts.concat(holds).slice(0, SUGGEST_MAX);
+    for (i = 0; i < starts.length; i++) box.appendChild(suggestion(starts[i]));
+    box.hidden = starts.length === 0;
+  }
+
+  /* ---------- form ---------- */
+  function formValues() {
+    return {
+      station_kp: el('rf-station_kp').value,
+      discipline: masters ? el('rf-discipline').value : want.discipline,
+      system_package: masters ? el('rf-system_package').value : want.system_package,
+      inspection_at: el('rf-inspection_at').value,
+      title: el('rf-title').value,
+      remarks: el('rf-remarks').value
+    };
+  }
+
+  function renumberHint() {
+    var changed = false;
+    if (editing && masters) {
+      changed = Ui.trim(el('rf-station_kp').value).toUpperCase() !== String(editing.station_kp).toUpperCase() ||
+        el('rf-discipline').value !== editing.discipline;
+    }
+    el('rf-renumber').hidden = !changed;
+  }
+
+  function note(msg) {
+    el('rf-note').textContent = msg || '';
+    el('rf-note').hidden = !msg;
+  }
+
+  function fillForm(v) {
+    el('rf-station_kp').value = v.station_kp || '';
+    el('rf-inspection_at').value = v.inspection_at || '';
+    el('rf-title').value = v.title || '';
+    el('rf-remarks').value = v.remarks || '';
+    want = { discipline: v.discipline || '', system_package: v.system_package || '' };
+    fillMasterSelects();
+  }
+
+  function resetForm() {
+    formSeq++;
+    Banner.hide();
+    note('');
+    hideSuggest();
+    el('rf-conflict').hidden = true;
+    Ui.showErrors('rf', FIELDS, {});
+  }
+
+  function openNew() {
+    var u = App.user() || {};
+    resetForm();
+    editing = null;
+    if (!draft || draft.user_id !== u.user_id) {
+      draft = { user_id: u.user_id, report_id: newId(), values: null, sent: null };
+    }
+    el('rf-heading').textContent = 'New report';
+    el('rf-number').hidden = true;
+    fillForm(draft.sent && draft.values ? draft.values : { inspection_at: localValue(new Date()) });
+    if (draft.sent) note('The last save was not confirmed. Tap Save to try again.');
+    setFormEnabled();
+    renumberHint();
+    App.show('reportform');
+    loadMasters();
+  }
+
+  function openEdit(r) {
+    var d = new Date(r.inspection_at);
+    resetForm();
+    editing = r;
+    dateShown = r.inspection_at && !isNaN(d.getTime()) ? localValue(d) : '';
+    el('rf-heading').textContent = 'Edit report';
+    el('rf-number').textContent = r.display_no;
+    el('rf-number').hidden = false;
+    fillForm({
+      station_kp: r.station_kp, discipline: r.discipline, system_package: r.system_package,
+      inspection_at: dateShown, title: r.title, remarks: r.remarks
+    });
+    setFormEnabled();
+    renumberHint();
+    App.show('reportform');
+    loadMasters();
+  }
+
+  function check(v) {
+    var errs = {};
+    if (!v.station_kp) errs.station_kp = 'Enter the station or KP.';
+    else if (!/[A-Za-z0-9.+\-]/.test(v.station_kp)) errs.station_kp = 'Use English letters or numbers, e.g. BV5.8 or KP12+345.';
+    if (!v.discipline) errs.discipline = 'Choose a discipline.';
+    if (!v.title) errs.title = 'Enter a title.';
+    return errs;
+  }
+
+  function same(a, b) {
+    var i;
+    for (i = 0; i < FIELDS.length; i++) if (a[FIELDS[i]] !== b[FIELDS[i]]) return false;
+    return true;
+  }
+
+  function invalid(res) {
+    Ui.serverInvalid('rf', FIELDS, res.detail, { station_kp: 'Use English letters or numbers, e.g. BV5.8 or KP12+345.' });
+  }
+
+  function create(v) {
+    var d = draft;
+    /* true when an unconfirmed earlier try carried other values: the server then returns that first save */
+    var changed;
+    v.report_id = d.report_id;
+    d.values = formValues();
+    if (!d.sent) d.sent = v;
+    changed = !same(d.sent, v);
+    rpc('reportCreate', v, function (res) {
+      saving = false;
+      setFormEnabled();
+      if (res.ok && res.data) {
+        if (draft === d) draft = null;
+        showReport(res.data);
+        detailMessage(changed
+          ? 'Saved. An earlier try may already have saved your first details. Check them below and tap Edit if needed.'
+          : 'Saved. Report number ' + res.data.display_no);
+      } else if (res.err === 'Conflict') {
+        el('rf-conflict').hidden = false;
+        window.scrollTo(0, 0);
+      } else if (res.err === 'Invalid') {
+        d.sent = null;
+        invalid(res);
+      } else if (res.err === 'Timeout' || res.err === 'ServerError') {
+        note('The last save was not confirmed. Tap Save to try again.');
+      } else {
+        d.sent = null;
+      }
+    });
+  }
+
+  function update(v) {
+    var old = editing;
+    v.report_id = old.report_id;
+    v.updated_at = old.updated_at;
+    rpc('reportUpdate', v, function (res) {
+      saving = false;
+      setFormEnabled();
+      if (res.ok && res.data) {
+        showReport(res.data);
+        detailMessage(res.data.report_no !== old.report_no
+          ? 'Saved. New report number ' + res.data.display_no + ' (was ' + old.display_no + ').'
+          : 'Saved.');
+      } else if (res.err === 'Conflict') {
+        el('rf-conflict').hidden = false;
+        window.scrollTo(0, 0);
+      } else if (res.err === 'Invalid') {
+        invalid(res);
+      }
+    });
+  }
+
+  function submit(ev) {
+    var when = el('rf-inspection_at').value;
+    var v;
+    if (ev && ev.preventDefault) ev.preventDefault();
+    if (saving || !masters) return false;
+    v = {
+      station_kp: Ui.trim(el('rf-station_kp').value),
+      discipline: el('rf-discipline').value,
+      title: Ui.trim(el('rf-title').value),
+      system_package: el('rf-system_package').value,
+      inspection_at: editing && when === dateShown ? String(editing.inspection_at || '') : isoFromLocal(when),
+      remarks: Ui.trim(el('rf-remarks').value)
+    };
+    el('rf-conflict').hidden = true;
+    hideSuggest();
+    if (Ui.showErrors('rf', FIELDS, check(v))) return false;
+    Banner.hide();
+    note('');
+    saving = true;
+    setFormEnabled();
+    if (editing) update(v);
+    else create(v);
+    return false;
+  }
+
+  /* After a Conflict: read the stored report again and start from it. */
+  function reload() {
+    var seq;
+    Banner.hide();
+    if (!editing) {
+      draft = { user_id: draft.user_id, report_id: newId(), values: null, sent: null };
+      el('rf-conflict').hidden = true;
+      return;
+    }
+    seq = formSeq;
+    el('rf-reload').disabled = true;
+    rpc('reportGet', { report_id: editing.report_id }, function (res) {
+      el('rf-reload').disabled = false;
+      if (seq !== formSeq || App.current() !== 'reportform' || !res.ok || !res.data) return;
+      if (res.data.status !== 'DRAFT') {
+        showReport(res.data);
+        detailMessage('This report is no longer a draft.');
+        return;
+      }
+      openEdit(res.data);
+      note('Reloaded the latest version.');
+    });
+  }
+
+  function back() {
+    Banner.hide();
+    if (!editing) {
+      if (draft && draft.sent) draft.values = formValues();
+      App.goHome();
+      return;
+    }
+    detailMessage('');
+    showReport(report && report.report_id === editing.report_id ? report : editing);
+  }
+
+  function init() {
+    el('home-new').onclick = openNew;
+    el('home-reports').onclick = function () { Banner.hide(); openList(); };
+    el('rl-back').onclick = function () { Banner.hide(); App.goHome(); };
+    el('rl-form').onsubmit = function (ev) {
+      ev.preventDefault();
+      Banner.hide();
+      el('rl-text').blur();
+      loadList();
+      return false;
+    };
+    el('rl-status').onchange = function () { Banner.hide(); loadList(); };
+    el('rl-retry').onclick = function () { Banner.hide(); loadList(); };
+    el('rd-back').onclick = function () { Banner.hide(); openList(); };
+    el('rd-retry').onclick = function () { Banner.hide(); loadDetail(); };
+    el('rd-edit').onclick = function () { if (report) openEdit(report); };
+    el('rf-back').onclick = back;
+    el('rf-form').onsubmit = submit;
+    el('rf-reload').onclick = reload;
+    el('rf-master-retry').onclick = function () { Banner.hide(); loadMasters(); };
+    el('rf-station_kp').oninput = function () { showSuggest(); renumberHint(); };
+    el('rf-station_kp').onfocus = showSuggest;
+    el('rf-station_kp').onblur = function () {
+      setTimeout(function () {
+        var a = document.activeElement;
+        if (a !== el('rf-station_kp') && !el('rf-suggest').contains(a)) hideSuggest();
+      }, 200);
+    };
+    el('rf-discipline').onchange = function () {
+      want.discipline = this.value;
+      /* want keeps the chosen package, so it returns once a discipline offers it again */
+      Ui.fillSelect(el('rf-system_package'), packageOptions(this.value), want.system_package);
+      renumberHint();
+    };
+    el('rf-system_package').onchange = function () { want.system_package = this.value; };
+  }
+
+  window.addEventListener('load', init);
+
+  return { openList: openList, openNew: openNew };
+}());
+</script>

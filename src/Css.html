@@ -1,13 +1,15 @@
 <!--
   FILE    : Css.html
   PROJECT : PhotoRpt — HtmlService client
-  REV     : 02
-  DATE    : 06/12/2026 12:00
+  REV     : 04
+  DATE    : 07/12/2026 08:25
   AUTHOR  : tp
   SUMMARY : Phone-first styles. Tap targets 48px. Works from 320px to desktop.
   REVISION HISTORY:
   Rev 01 | 06/12/2026 08:12 | Initial creation
   Rev 02 | 06/12/2026 12:00 | Form field, radio and input styles for Register
+  Rev 03 | 07/12/2026 08:10 | Lists, cards, badges, section blocks for Day 2 screens
+  Rev 04 | 07/12/2026 08:25 | Report cards and Station/KP suggestions
 -->
 <style>
   * { box-sizing: border-box; }
@@ -84,11 +86,39 @@
   .err { color: #b3261e; font-weight: 600; overflow-wrap: anywhere; }
   .field { border: 0; padding: 0; margin: 0 0 14px; min-width: 0; }
   .field label, .field legend { display: block; font-weight: 600; margin: 0 0 4px; padding: 0; }
-  .field input[type=text], .field input[type=email], .field input[type=tel], .field select {
+  .field input[type=text], .field input[type=email], .field input[type=tel], .field input[type=search],
+  .field input[type=datetime-local], .field select, .field textarea {
     display: block; width: 100%; min-height: 48px; padding: 10px 12px; font: inherit;
     color: inherit; background: #fff; border: 1px solid #b6c0c9; border-radius: 8px;
   }
-  .field.bad input, .field.bad select { border-color: #b3261e; }
+  .field textarea { min-height: 96px; resize: vertical; }
+  .field input[type=datetime-local] { min-width: 0; -webkit-appearance: none; appearance: none; }
+  .field select:disabled, .field input:disabled { background: #eef1f4; color: #5b6773; }
+  .field.bad input, .field.bad textarea, .field.bad select { border-color: #b3261e; }
   .field label.radio { display: flex; align-items: center; min-height: 48px; font-weight: 400; }
   .field label.radio input { width: 22px; height: 22px; margin: 0 10px 0 0; }
+
+  .view.wide { max-width: 960px; }
+  .list { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); grid-gap: 12px; margin: 0 0 16px; }
+  .list .card { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+  .card h3 { font-size: 1rem; margin: 0 0 6px; }
+  .card p { margin: 0 0 6px; }
+  .card .btn:last-child, .card .btn-row:last-child .btn { margin-bottom: 0; }
+  .card .field { margin-bottom: 10px; }
+  .card .btn-row .btn { flex-basis: 100px; }
+  .badge { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: .8rem; font-weight: 600; background: #e4e9ee; color: #44505c; }
+  .badge.ok { background: #dcf3e3; color: #135c2c; }
+  .badge.warn { background: #fff4d6; color: #6b5000; }
+  .badge.bad { background: #fbe3e1; color: #8c1d17; }
+  .count { display: inline-block; margin-left: 8px; padding: 0 8px; border-radius: 10px; background: #ffd466; color: #17212b; font-size: .85rem; }
+  .btn-danger { border-color: #b3261e; color: #b3261e; }
+  .btn-danger.armed { background: #b3261e; color: #fff; }
+  .success { background: #dcf3e3; border: 1px solid #8fcba3; border-radius: 8px; padding: 10px 12px; overflow-wrap: anywhere; }
+  .tests { margin-top: 28px; border-top: 1px solid #d8dee4; }
+  .view.wide > .btn, .view.wide > .notice, .view.wide > form { max-width: 528px; }
+  button.report-card { display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch; width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+  .report-card .line { display: block; margin: 0 0 4px; overflow-wrap: anywhere; }
+  #rd-card dd { white-space: pre-wrap; }
+  .suggest { max-height: 260px; overflow-y: auto; background: #fff; border: 1px solid #b6c0c9; border-radius: 8px; margin-top: 4px; }
+  .suggest-item { display: block; width: 100%; min-height: 48px; padding: 8px 12px; text-align: left; font: inherit; color: inherit; background: none; border: 0; border-bottom: 1px solid #e4e9ee; overflow-wrap: anywhere; cursor: pointer; }
 </style>
