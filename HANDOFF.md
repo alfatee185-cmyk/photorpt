@@ -22,7 +22,7 @@ Items are removed once resolved (history lives in `docs/working-logs/`). Current
 
 ### Day 3 device gate (log day3-device-gate) — start here next session
 
-- [ ] **tp's USERS row is still VENDOR / TestVendor (as of 7 Dec 17:46), so the app has no ADMIN.** Put the old role (ADMIN), party and company_id (PTT's) back after testing.
+- [ ] **tp's USERS row is still VENDOR / TestVendor (as of 7 Dec 17:46), so the app has no ADMIN.** tp keeps it as VENDOR for the next test (decided 7 Dec), then switches back: role `ADMIN`, party `OWNER`, company_id = PTT's from COMPANIES (`306e2aaa-b598-48df-9bde-085921659d0e`). Remind tp after the tests.
 - [ ] **Part C FAIL:** 2 waiting photos were lost when LINE was fully closed; the saved login was gone too (new login 17:45:15), so the page's storage was probably cleared. Two tests, in Airplane mode with Wi-Fi off, 1 photo showing "Waiting": (1) close only the page with ×, LINE still running; (2) Safari, swipe it away. For each: did the photo arrive, was a new login needed?
 - [ ] Redo Part B in Airplane mode with Wi-Fi off (on 7 Dec the phone was really online). Then Parts D, E, F, H (H = print quality, D38).
 - [ ] Live: only one photos/ and one thumbs/ folder per report; two uploads at once; speed of a full reportGet and of 6 thumbs. Upload itself is about 3 s.

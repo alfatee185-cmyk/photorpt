@@ -56,7 +56,7 @@ Offline before the deploy: backend 329 + 366 + day 1 all pass, client 277 + 191 
 
 ## Next Steps
 
-- [ ] tp's USERS row back to the old role, party and company_id
+- [ ] tp's USERS row stays VENDOR for the next test (tp, 7 Dec), then back to ADMIN; values in HANDOFF
 - [ ] Test: photo waiting, close only the page (×), LINE still running
 - [ ] Test: photo waiting in Safari, swipe Safari away
 - [ ] tp: how often do vendors work with no signal? Then choose the fix
@@ -73,3 +73,4 @@ Offline before the deploy: backend 329 + 366 + day 1 all pass, client 277 + 191 
 | Date | Change |
 |------|--------|
 | 2026-12-07 | Initial (session 05) |
+| 2026-12-07 | tp keeps the VENDOR role until the next test |
