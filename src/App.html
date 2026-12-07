@@ -1,18 +1,22 @@
 <!--
   FILE    : App.html
   PROJECT : PhotoRpt — HtmlService client
-  REV     : 05
-  DATE    : 07/12/2026 08:25
+  REV     : 07
+  DATE    : 07/12/2026 11:45
   AUTHOR  : tp
   SUMMARY : App shell: BOOT object, error banner, Loading / Login / Register /
             Waiting / Not approved / Home views, pulls in Css + client partials.
-            Admin views live in ClientAdmin, report views in ClientReports.
+            Admin views live in ClientAdmin, report views in ClientReports,
+            ClientQueue (upload queue), ClientDetail (report detail) and
+            ClientCapture (camera).
   REVISION HISTORY:
   Rev 01 | 06/12/2026 08:13 | Initial creation
   Rev 02 | 06/12/2026 08:14 | Spike S1/S7 buttons on Login, Pending and Home (contract REV 03)
   Rev 03 | 06/12/2026 12:00 | T7 contract REV 04: LINE-only Login, Register, Waiting, Not approved views
   Rev 04 | 07/12/2026 08:10 | T13: Home by role, Device tests block, include ClientAdmin
   Rev 05 | 07/12/2026 08:25 | T14: include ClientReports
+  Rev 06 | 07/12/2026 11:00 | T19: include ClientQueue, ClientCapture; waiting badge on Home
+  Rev 07 | 07/12/2026 11:45 | T20: include ClientDetail
 -->
 <!DOCTYPE html>
 <html lang="en">
@@ -111,6 +115,8 @@
     <div class="card">
       <dl id="me-card" class="kv"></dl>
     </div>
+    <button type="button" id="home-queue" class="btn notice queue-badge" hidden></button>
+    <p class="queue-keep notice" hidden>Keep this page open until all photos are uploaded.</p>
     <button type="button" id="home-new" class="btn btn-primary" hidden>New report</button>
     <button type="button" id="home-users" class="btn btn-primary" hidden>Users<span id="home-users-count" class="count" hidden></span></button>
     <button type="button" id="home-companies" class="btn btn-primary" hidden>Companies</button>
@@ -129,6 +135,9 @@
 <?!= include_('ClientApp') ?>
 <?!= include_('ClientAdmin') ?>
 <?!= include_('ClientReports') ?>
+<?!= include_('ClientQueue') ?>
+<?!= include_('ClientDetail') ?>
+<?!= include_('ClientCapture') ?>
 <?!= include_('ClientSpikes') ?>
 </body>
 </html>

@@ -1,15 +1,17 @@
 <!--
   FILE    : ClientRpc.html
   PROJECT : PhotoRpt — HtmlService client
-  REV     : 03
-  DATE    : 07/12/2026 08:10
+  REV     : 04
+  DATE    : 07/12/2026 11:00
   AUTHOR  : tp
   SUMMARY : Token storage (localStorage with in-memory fallback), error banner,
-            rpc() wrapper over google.script.run with 25 s timeout.
+            rpc() wrapper over google.script.run with 25 s timeout (per-call
+            override and silent mode for background work).
   REVISION HISTORY:
   Rev 01 | 06/12/2026 08:12 | Initial creation
   Rev 02 | 06/12/2026 12:00 | Invalid is a form error, no banner
   Rev 03 | 07/12/2026 08:10 | Conflict is shown by the screen, no banner; text for Forbidden/NotFound/Busy
+  Rev 04 | 07/12/2026 11:00 | T19: optional 4th rpc argument {timeoutMs, silent}
 -->
 <script>
 /* ---------- token storage ---------- */
@@ -76,10 +78,13 @@ function errText_(err, fn) {
 }
 
 /*
- * rpc(fn, data, cb): cb gets {ok:true,data} or {ok:false,err}, exactly once.
+ * rpc(fn, data, cb, opts): cb gets {ok:true,data} or {ok:false,err}, exactly once.
+ * opts (optional): timeoutMs; silent = no error banner (auth errors still go
+ * to onAuthError).
  * The stored token is sent as the first argument (every endpoint but authStart).
  */
-function rpc(fn, data, cb) {
+function rpc(fn, data, cb, opts) {
+  var o = opts || {};
   var done = false;
   var timer = null;
   var sentToken = Token.get();
@@ -96,14 +101,14 @@ function rpc(fn, data, cb) {
           if (res.err !== 'NotActive') Token.clear();
           if (onAuthError) onAuthError(res.err);
         }
-      } else if (res.err !== 'Invalid' && res.err !== 'Conflict') {
+      } else if (!o.silent && res.err !== 'Invalid' && res.err !== 'Conflict') {
         Banner.show(errText_(res.err, fn));
       }
     }
     if (cb) cb(res);
   }
 
-  timer = setTimeout(function () { finish({ ok: false, err: 'Timeout' }); }, RPC_TIMEOUT_MS);
+  timer = setTimeout(function () { finish({ ok: false, err: 'Timeout' }); }, o.timeoutMs || RPC_TIMEOUT_MS);
 
   try {
     var runner = google.script.run

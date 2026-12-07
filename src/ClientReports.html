@@ -1,14 +1,16 @@
 <!--
   FILE    : ClientReports.html
   PROJECT : PhotoRpt — HtmlService client
-  REV     : 02
-  DATE    : 07/12/2026 08:45
+  REV     : 04
+  DATE    : 07/12/2026 11:45
   AUTHOR  : tp
-  SUMMARY : Reports list, Detail (read-only header) and New / Edit report form.
+  SUMMARY : Reports list and New / Edit report form. Detail is in ClientDetail.
             Contract day2-interface REV 01.
   REVISION HISTORY:
   Rev 01 | 07/12/2026 08:25 | Initial creation (T14)
   Rev 02 | 07/12/2026 08:45 | qa: System/Package comes back when Discipline is changed back
+  Rev 03 | 07/12/2026 11:00 | T19: [Take photos] and waiting badge on Detail
+  Rev 04 | 07/12/2026 11:45 | T20: Detail moved to ClientDetail
 -->
 <section id="view-reports" class="view wide" hidden>
   <button type="button" id="rl-back" class="btn btn-quiet">&larr; Home</button>
@@ -36,16 +38,6 @@
   <p id="rl-empty" class="muted" hidden>No reports found.</p>
   <div id="rl-list" class="list"></div>
   <p id="rl-limit" class="muted" hidden>Showing the newest 200. Search to find older reports.</p>
-</section>
-
-<section id="view-report" class="view" hidden>
-  <button type="button" id="rd-back" class="btn btn-quiet">&larr; Reports</button>
-  <h1 id="rd-title">Report</h1>
-  <p id="rd-msg" class="success" role="status" hidden></p>
-  <p id="rd-loading" class="muted" hidden>Loading&hellip;</p>
-  <button type="button" id="rd-retry" class="btn" hidden>Try again</button>
-  <div id="rd-card-box" class="card" hidden><dl id="rd-card" class="kv"></dl></div>
-  <button type="button" id="rd-edit" class="btn btn-primary" hidden>Edit</button>
 </section>
 
 <section id="view-reportform" class="view" hidden>
@@ -112,9 +104,6 @@ var Reports = (function () {
 
   var el = Ui.el;
   var listSeq = 0;
-  var detailSeq = 0;
-  var detailId = '';
-  var report = null;      /* report shown in Detail */
   var editing = null;     /* report being edited; null = new */
   var formSeq = 0;
   var masters = null;
@@ -182,7 +171,7 @@ var Reports = (function () {
     b.appendChild(Ui.node('span', 'line muted', r.station_kp + ' · ' + Ui.when(r.inspection_at)));
     line.appendChild(badge(r.status));
     b.appendChild(line);
-    b.onclick = function () { openDetail(r.report_id); };
+    b.onclick = function () { Detail.open(r.report_id); };
     return b;
   }
 
@@ -213,68 +202,6 @@ var Reports = (function () {
     el('rl-title').textContent = u.role === 'VENDOR' ? 'My reports' : 'Reports';
     App.show('reports');
     loadList();
-  }
-
-  /* ---------- detail ---------- */
-  function detailMessage(msg) {
-    el('rd-msg').textContent = msg || '';
-    el('rd-msg').hidden = !msg;
-  }
-
-  function showReport(r) {
-    var u = App.user() || {};
-    var dl = el('rd-card');
-    detailSeq++;
-    report = r;
-    detailId = r.report_id;
-    el('rd-title').textContent = r.display_no;
-    el('rd-loading').hidden = true;
-    el('rd-retry').hidden = true;
-    el('rd-card-box').hidden = false;
-    dl.innerHTML = '';
-    App.addRow(dl, 'Status', statusText(r.status));
-    App.addRow(dl, 'Revision', 'R' + (r.rev || 0));
-    App.addRow(dl, 'Title', r.title);
-    App.addRow(dl, 'Station / KP', r.loc_type === 'OTHER' ? r.station_kp + ' (not in the location list)' : r.station_kp);
-    App.addRow(dl, 'Discipline', r.discipline);
-    App.addRow(dl, 'System / Package', r.system_package);
-    App.addRow(dl, 'Inspection', Ui.when(r.inspection_at));
-    App.addRow(dl, 'Vendor', r.vendor_name);
-    App.addRow(dl, 'Remarks', r.remarks);
-    App.addRow(dl, 'Photos', r.photo_count || 0);
-    App.addRow(dl, 'Created by', r.created_by_name);
-    App.addRow(dl, 'Created', Ui.when(r.created_at));
-    App.addRow(dl, 'Submitted', Ui.when(r.submitted_at));
-    App.addRow(dl, 'Last updated', Ui.when(r.updated_at));
-    el('rd-edit').hidden = !(u.role === 'VENDOR' && r.status === 'DRAFT');
-    App.show('report');
-  }
-
-  function loadDetail() {
-    var seq = ++detailSeq;
-    report = null;
-    el('rd-title').textContent = 'Report';
-    el('rd-card-box').hidden = true;
-    el('rd-edit').hidden = true;
-    el('rd-retry').hidden = true;
-    el('rd-loading').hidden = false;
-    rpc('reportGet', { report_id: detailId }, function (res) {
-      if (seq !== detailSeq) return;
-      el('rd-loading').hidden = true;
-      if (!res.ok || !res.data) {
-        el('rd-retry').hidden = false;
-        return;
-      }
-      if (App.current() === 'report') showReport(res.data);
-    });
-  }
-
-  function openDetail(id) {
-    Banner.hide();
-    detailId = id;
-    detailMessage('');
-    App.show('report');
-    loadDetail();
   }
 
   /* ---------- masters ---------- */
@@ -497,8 +424,8 @@ var Reports = (function () {
       setFormEnabled();
       if (res.ok && res.data) {
         if (draft === d) draft = null;
-        showReport(res.data);
-        detailMessage(changed
+        Detail.show(res.data);
+        Detail.message(changed
           ? 'Saved. An earlier try may already have saved your first details. Check them below and tap Edit if needed.'
           : 'Saved. Report number ' + res.data.display_no);
       } else if (res.err === 'Conflict') {
@@ -523,8 +450,8 @@ var Reports = (function () {
       saving = false;
       setFormEnabled();
       if (res.ok && res.data) {
-        showReport(res.data);
-        detailMessage(res.data.report_no !== old.report_no
+        Detail.show(res.data);
+        Detail.message(res.data.report_no !== old.report_no
           ? 'Saved. New report number ' + res.data.display_no + ' (was ' + old.display_no + ').'
           : 'Saved.');
       } else if (res.err === 'Conflict') {
@@ -576,8 +503,8 @@ var Reports = (function () {
       el('rf-reload').disabled = false;
       if (seq !== formSeq || App.current() !== 'reportform' || !res.ok || !res.data) return;
       if (res.data.status !== 'DRAFT') {
-        showReport(res.data);
-        detailMessage('This report is no longer a draft.');
+        Detail.show(res.data);
+        Detail.message('This report is no longer a draft.');
         return;
       }
       openEdit(res.data);
@@ -592,8 +519,8 @@ var Reports = (function () {
       App.goHome();
       return;
     }
-    detailMessage('');
-    showReport(report && report.report_id === editing.report_id ? report : editing);
+    Detail.show(editing);
+    Detail.message('');
   }
 
   function init() {
@@ -609,9 +536,6 @@ var Reports = (function () {
     };
     el('rl-status').onchange = function () { Banner.hide(); loadList(); };
     el('rl-retry').onclick = function () { Banner.hide(); loadList(); };
-    el('rd-back').onclick = function () { Banner.hide(); openList(); };
-    el('rd-retry').onclick = function () { Banner.hide(); loadDetail(); };
-    el('rd-edit').onclick = function () { if (report) openEdit(report); };
     el('rf-back').onclick = back;
     el('rf-form').onsubmit = submit;
     el('rf-reload').onclick = reload;
@@ -635,6 +559,6 @@ var Reports = (function () {
 
   window.addEventListener('load', init);
 
-  return { openList: openList, openNew: openNew };
+  return { openList: openList, openNew: openNew, openEdit: openEdit, newId: newId, statusText: statusText };
 }());
 </script>

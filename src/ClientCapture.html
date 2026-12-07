@@ -1,0 +1,377 @@
+<!--
+  FILE    : ClientCapture.html
+  PROJECT : PhotoRpt — HtmlService client
+  REV     : 02
+  DATE    : 07/12/2026 11:45
+  AUTHOR  : tp
+  SUMMARY : Capture view: native camera input (phone / tablet only), GPS watch,
+            preview + caption, then stamp and queue. Contract day3-interface REV 01.
+  REVISION HISTORY:
+  Rev 01 | 07/12/2026 11:00 | Initial creation (T19)
+  Rev 02 | 07/12/2026 11:45 | T20: count no longer deferred
+-->
+<section id="view-capture" class="view" hidden>
+  <button type="button" id="cp-back" class="btn btn-quiet">&larr; Report</button>
+  <h1>Take photos</h1>
+  <p id="cp-report" class="muted"></p>
+  <p id="cp-desktop" class="notice" hidden>Use a phone to take photos.</p>
+  <div id="cp-phone" hidden>
+    <p><span id="cp-gps" class="badge" role="status">Waiting for GPS</span> <strong id="cp-count"></strong></p>
+    <p class="queue-keep notice" hidden>Keep this page open until all photos are uploaded.</p>
+    <p id="cp-msg" class="success" role="status" hidden></p>
+    <p id="cp-err" class="err" role="alert" hidden></p>
+    <div id="cp-pick">
+      <button type="button" id="cp-capture" class="btn btn-primary">Capture</button>
+      <p id="cp-full" class="notice" hidden>Photo limit reached for this report.</p>
+      <div id="cp-input-box"></div>
+    </div>
+    <div id="cp-shot" hidden>
+      <img id="cp-preview" class="preview" alt="Photo just taken">
+      <form id="cp-form" novalidate>
+        <div class="field" id="f-cp-caption">
+          <label for="cp-caption">Caption</label>
+          <input type="text" id="cp-caption" maxlength="200" autocomplete="off" enterkeyhint="done">
+          <div class="err" id="e-cp-caption" hidden></div>
+        </div>
+        <button type="submit" id="cp-save" class="btn btn-primary">Save</button>
+        <button type="button" id="cp-retake" class="btn">Retake</button>
+      </form>
+    </div>
+  </div>
+</section>
+
+<script>
+var Capture = (function () {
+  var FIX_MAX_AGE_MS = 60000;
+  var SAVE_WAIT_MS = 10000;
+  var UNREADABLE = 'This photo could not be read. Take it again.';
+
+  var el = Ui.el;
+  var report = null;     /* the object shown by report detail, with photos and limits */
+  var backFn = null;
+  var watchId = null;
+  var tick = null;
+  var fix = null;
+  var gpsError = 0;
+  var shot = null;       /* the picture being captioned; survives a forced leave */
+  var waitTimer = null;
+
+  function isPhone() {
+    return !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches && navigator.maxTouchPoints > 0);
+  }
+
+  function limit(name, fallback) {
+    var v = report && report.limits ? Number(report.limits[name]) : 0;
+    return v > 0 ? v : fallback;
+  }
+
+  /* server photos + queued ones, each photo once */
+  function count() {
+    var have = {};
+    var photos = (report && report.photos) || [];
+    var queued = report ? Queue.items(report.report_id) : [];
+    var n = photos.length;
+    var i;
+    for (i = 0; i < photos.length; i++) have[photos[i].photo_id] = true;
+    for (i = 0; i < queued.length; i++) if (!have[queued[i].photo_id]) n++;
+    return n;
+  }
+
+  function renderCount() {
+    var n = count();
+    var max = limit('max_photos', 24);
+    el('cp-count').textContent = n + ' of ' + max;
+    el('cp-capture').disabled = n >= max;
+    el('cp-full').hidden = n < max;
+  }
+
+  function message(ok, bad) {
+    el('cp-msg').textContent = ok || '';
+    el('cp-msg').hidden = !ok;
+    el('cp-err').textContent = bad || '';
+    el('cp-err').hidden = !bad;
+  }
+
+  /* ---------- GPS ---------- */
+  function freshFix() {
+    return fix && Date.now() - fix.at <= FIX_MAX_AGE_MS ? fix : null;
+  }
+
+  function renderGps() {
+    var f = freshFix();
+    var text = 'Waiting for GPS';
+    var cls = 'badge warn';
+    if (f) {
+      text = 'GPS ±' + f.acc + ' m';
+      cls = 'badge ok';
+    } else if (!navigator.geolocation || gpsError === 1 || gpsError === 2) {
+      text = 'No GPS';
+      cls = 'badge bad';
+    }
+    el('cp-gps').textContent = text;
+    el('cp-gps').className = cls;
+  }
+
+  function onFix(pos) {
+    var now = Date.now();
+    var at = Number(pos.timestamp);
+    /* some phones report a timestamp on another epoch */
+    at = at && Math.abs(now - at) < 86400000 ? Math.min(at, now) : now;
+    fix = {
+      lat: Math.round(pos.coords.latitude * 1000000) / 1000000,
+      lon: Math.round(pos.coords.longitude * 1000000) / 1000000,
+      acc: Math.round(pos.coords.accuracy),
+      at: at
+    };
+    gpsError = 0;
+    renderGps();
+    if (shot && !shot.gps && freshFix()) {
+      shot.gps = fix;
+      if (shot.waiting) finishSave();
+    }
+  }
+
+  function onGpsError(e) {
+    gpsError = e.code;
+    renderGps();
+    /* no permission: nothing to wait for */
+    if (e.code === 1 && shot && shot.waiting) finishSave();
+  }
+
+  function stopWatch() {
+    if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+    watchId = null;
+  }
+
+  function startWatch() {
+    stopWatch();
+    if (navigator.geolocation) {
+      watchId = navigator.geolocation.watchPosition(onFix, onGpsError,
+        { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
+    }
+    renderGps();
+  }
+
+  /* ---------- shot ---------- */
+  function showPick() {
+    el('cp-pick').hidden = false;
+    el('cp-shot').hidden = true;
+    el('cp-back').hidden = false;
+    renderCount();
+  }
+
+  function setSaving(on, text) {
+    el('cp-save').disabled = on;
+    el('cp-save').textContent = on ? text : 'Save';
+    el('cp-caption').readOnly = on;
+  }
+
+  function discard() {
+    clearTimeout(waitTimer);
+    if (shot) URL.revokeObjectURL(shot.url);
+    shot = null;
+    el('cp-preview').removeAttribute('src');
+    el('cp-caption').value = '';
+    Ui.fieldError('cp', 'caption', '');
+    setSaving(false);
+  }
+
+  function showShot() {
+    el('cp-pick').hidden = true;
+    el('cp-shot').hidden = false;
+    /* only Save or Retake may end a picture */
+    el('cp-back').hidden = true;
+  }
+
+  function picked() {
+    var input = this;
+    var file = input.files && input.files[0];
+    var now = Date.now();
+    var taken;
+    var mine;
+    var img = el('cp-preview');
+    if (!file) return;
+    input.value = '';
+    discard();
+    message('', '');
+    taken = Number(file.lastModified);
+    if (!taken || taken > now) taken = now;
+    mine = {
+      id: Reports.newId(), report_id: report.report_id, captured: taken,
+      age: Math.max(0, Math.round((now - taken) / 1000)), gps: freshFix(), ready: false, waiting: false, url: ''
+    };
+    /* iOS stops the position watch while the camera is open */
+    if (!mine.gps) startWatch();
+    try {
+      mine.url = URL.createObjectURL(file);
+    } catch (e) {
+      message('', UNREADABLE);
+      return;
+    }
+    shot = mine;
+    img.onload = function () {
+      if (shot !== mine) return;
+      mine.ready = true;
+      el('cp-caption').focus();
+    };
+    img.onerror = function () {
+      if (shot !== mine) return;
+      discard();
+      showPick();
+      message('', UNREADABLE);
+    };
+    img.src = mine.url;
+    showShot();
+    el('cp-caption').focus();
+  }
+
+  function finishSave() {
+    var mine = shot;
+    if (!mine) return;
+    mine.waiting = false;
+    clearTimeout(waitTimer);
+    setSaving(true, 'Saving…');
+    /* let the button repaint before the canvas work */
+    setTimeout(function () {
+      var u = App.user();
+      var gps;
+      var out;
+      if (shot !== mine || App.current() !== 'capture' || !u) return;
+      gps = mine.gps;
+      out = Img.make(el('cp-preview'), Img.stampLines(mine.captured, gps, report.vendor_name),
+        limit('photo_max_px', 1280), limit('photo_jpeg_q', 0.7));
+      if (!out) {
+        discard();
+        showPick();
+        message('', UNREADABLE);
+        return;
+      }
+      Queue.add({
+        photo_id: mine.id,
+        report_id: mine.report_id,
+        user_id: u.user_id,
+        b64: out.b64,
+        thumb_b64: out.thumb_b64,
+        meta: {
+          caption: mine.caption,
+          lat: gps ? gps.lat : null,
+          lon: gps ? gps.lon : null,
+          accuracy_m: gps ? gps.acc : null,
+          captured_at: iso(mine.captured),
+          file_age_s: mine.age,
+          ua: String(navigator.userAgent).slice(0, 300)
+        }
+      }, function () {
+        if (shot !== mine) return;
+        discard();
+        showPick();
+        message('Saved. ' + count() + ' of ' + limit('max_photos', 24), '');
+      });
+    }, 30);
+  }
+
+  function iso(ms) {
+    var t = Img.bangkok(ms);
+    return t.date + 'T' + t.time + '+07:00';
+  }
+
+  function save(ev) {
+    var caption = Ui.trim(el('cp-caption').value);
+    if (ev && ev.preventDefault) ev.preventDefault();
+    if (!shot || el('cp-save').disabled) return false;
+    if (!caption) {
+      Ui.fieldError('cp', 'caption', 'Enter a caption.');
+      el('cp-caption').focus();
+      return false;
+    }
+    if (!shot.ready) return false; /* picture still decoding */
+    Ui.fieldError('cp', 'caption', '');
+    shot.caption = caption.slice(0, 200);
+    el('cp-caption').blur();
+    if (!shot.gps && navigator.geolocation && gpsError !== 1) {
+      shot.waiting = true;
+      setSaving(true, 'Waiting for GPS…');
+      waitTimer = setTimeout(finishSave, SAVE_WAIT_MS);
+    } else {
+      finishSave();
+    }
+    return false;
+  }
+
+  /* ---------- view ---------- */
+  function openCamera() {
+    var input = el('cp-file');
+    if (input) input.click();
+  }
+
+  function makeInput() {
+    var input = document.createElement('input');
+    input.type = 'file';
+    input.id = 'cp-file';
+    input.className = 'file-hidden';
+    input.accept = 'image/*';
+    input.setAttribute('capture', 'environment');
+    input.tabIndex = -1;
+    input.onchange = picked;
+    el('cp-input-box').appendChild(input);
+  }
+
+  function open(r, onBack) {
+    var phone = isPhone();
+    report = r;
+    backFn = onBack;
+    Banner.hide();
+    message('', '');
+    if (shot && shot.report_id !== r.report_id) discard();
+    el('cp-report').textContent = r.display_no + ' · ' + r.title;
+    el('cp-desktop').hidden = phone;
+    el('cp-phone').hidden = !phone;
+    el('cp-input-box').innerHTML = '';
+    el('cp-back').hidden = false;
+    App.show('capture');
+    if (!phone) return;
+    makeInput();
+    if (shot) {
+      setSaving(false);
+      showShot();
+    } else {
+      showPick();
+    }
+    gpsError = 0;
+    startWatch();
+    clearInterval(tick);
+    tick = setInterval(renderGps, 1000);
+  }
+
+  function leave() {
+    stopWatch();
+    clearInterval(tick);
+    clearTimeout(waitTimer);
+    if (shot) {
+      shot.waiting = false;
+      setSaving(false);
+    }
+    el('cp-input-box').innerHTML = '';
+  }
+
+  App.onLeave('capture', leave);
+  /* ClientDetail, included before this file, updates report.photos first */
+  Queue.on(function () { if (App.current() === 'capture') renderCount(); });
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && App.current() === 'capture' && isPhone()) startWatch();
+  });
+  window.addEventListener('load', function () {
+    el('cp-back').onclick = function () { Banner.hide(); if (backFn) backFn(); };
+    el('cp-capture').onclick = function () { message('', ''); openCamera(); };
+    el('cp-retake').onclick = function () {
+      discard();
+      showPick();
+      openCamera();
+    };
+    el('cp-form').onsubmit = save;
+    el('cp-caption').oninput = function () { Ui.fieldError('cp', 'caption', ''); };
+  });
+
+  return { open: open, count: count };
+}());
+</script>

@@ -1,8 +1,8 @@
 <!--
   FILE    : Css.html
   PROJECT : PhotoRpt — HtmlService client
-  REV     : 04
-  DATE    : 07/12/2026 08:25
+  REV     : 06
+  DATE    : 07/12/2026 11:45
   AUTHOR  : tp
   SUMMARY : Phone-first styles. Tap targets 48px. Works from 320px to desktop.
   REVISION HISTORY:
@@ -10,6 +10,8 @@
   Rev 02 | 06/12/2026 12:00 | Form field, radio and input styles for Register
   Rev 03 | 07/12/2026 08:10 | Lists, cards, badges, section blocks for Day 2 screens
   Rev 04 | 07/12/2026 08:25 | Report cards and Station/KP suggestions
+  Rev 05 | 07/12/2026 11:00 | T19: capture preview, waiting badge button
+  Rev 06 | 07/12/2026 11:45 | T20: photo cards, full-size photo, signer and check lists
 -->
 <style>
   * { box-sizing: border-box; }
@@ -80,6 +82,8 @@
     cursor: pointer;
   }
 
+  button.btn.notice { background: #fff4d6; border-color: #e5c365; color: #6b5000; }
+  img.preview { display: block; width: 100%; max-height: 45vh; object-fit: contain; background: #000; border-radius: 8px; margin: 0 0 12px; }
   video.viewfinder { display: block; width: 100%; max-height: 60vh; background: #000; border-radius: 8px; margin: 0 0 10px; }
   img.thumb { display: block; max-width: 100%; max-height: 220px; border-radius: 8px; margin: 0 0 8px; }
   .file-hidden { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
@@ -119,6 +123,21 @@
   button.report-card { display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch; width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; }
   .report-card .line { display: block; margin: 0 0 4px; overflow-wrap: anywhere; }
   #rd-card dd { white-space: pre-wrap; }
+  .card h3 + p.muted { margin-bottom: 10px; }
+  button.photo-open { display: flex; align-items: flex-start; width: 100%; min-height: 48px; margin: 0 0 8px; padding: 0; text-align: left; font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+  img.photo-thumb { flex: 0 0 96px; width: 96px; height: 96px; object-fit: cover; background: #e4e9ee; border-radius: 8px; margin: 0 10px 0 0; font-size: .75rem; }
+  .photo-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .photo-text .line, .signer .line, .field label.radio .line { display: block; }
+  .card.photo .btn-row:last-child .btn { margin-bottom: 0; }
+  .card.photo .btn-row .btn { margin-bottom: 10px; padding-left: 6px; padding-right: 6px; }
+  .field label.radio span { min-width: 0; overflow-wrap: anywhere; }
+  .field label.radio input[type=checkbox] { flex: 0 0 22px; }
+  .signer { overflow-wrap: anywhere; }
+  .results { max-height: 260px; overflow-y: auto; margin: 0 0 14px; }
+  .results .suggest-item { background: #fff; }
+  img.full { display: block; width: 100%; height: auto; background: #e4e9ee; border-radius: 8px; margin: 0 0 12px; }
+  .checks { list-style: none; margin: 0; padding: 0; }
+  .checks li { margin: 0 0 6px; }
   .suggest { max-height: 260px; overflow-y: auto; background: #fff; border: 1px solid #b6c0c9; border-radius: 8px; margin-top: 4px; }
   .suggest-item { display: block; width: 100%; min-height: 48px; padding: 8px 12px; text-align: left; font: inherit; color: inherit; background: none; border: 0; border-bottom: 1px solid #e4e9ee; overflow-wrap: anywhere; cursor: pointer; }
 </style>

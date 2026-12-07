@@ -1,0 +1,1011 @@
+<!--
+  FILE    : ClientDetail.html
+  PROJECT : PhotoRpt — HtmlService client
+  REV     : 02
+  DATE    : 07/12/2026 12:15
+  AUTHOR  : tp
+  SUMMARY : Report detail (moved from ClientReports) with photo grid, full-size
+            view, caption / move / delete, RFI, signers and "Before submit".
+            Contract day3-interface REV 01.
+  REVISION HISTORY:
+  Rev 01 | 07/12/2026 11:45 | Initial creation (T20)
+  Rev 02 | 07/12/2026 12:15 | main review: keep photos uploaded during a delete / move; skip late
+                             answers while the report is reloading; free the buttons
+-->
+<section id="view-report" class="view" hidden>
+  <button type="button" id="rd-back" class="btn btn-quiet">&larr; Reports</button>
+  <h1 id="rd-title">Report</h1>
+  <p id="rd-msg" class="success" role="status" hidden></p>
+  <p class="queue-badge notice" hidden></p>
+  <p class="queue-keep notice" hidden>Keep this page open until all photos are uploaded.</p>
+  <p id="rd-loading" class="muted" hidden>Loading&hellip;</p>
+  <button type="button" id="rd-retry" class="btn" hidden>Try again</button>
+  <div id="rd-card-box" class="card" hidden><dl id="rd-card" class="kv"></dl></div>
+  <button type="button" id="rd-edit" class="btn" hidden>Edit</button>
+  <button type="button" id="rd-capture" class="btn btn-primary" hidden>Take photos</button>
+
+  <div id="rd-photos-box" hidden>
+    <h2>Photos</h2>
+    <p id="rd-photos-empty" class="muted" hidden>No photos yet.</p>
+    <p id="rd-order-note" class="muted" hidden>The order can be changed after all photos are uploaded.</p>
+    <div id="rd-photos"></div>
+  </div>
+
+  <div id="rd-extra" hidden>
+    <div id="rd-rfi" class="card">
+      <h2>RFI</h2>
+      <p id="rd-rfi-value"></p>
+      <p id="rd-rfi-warn" class="notice" role="status" hidden>Check the RFI number.</p>
+      <button type="button" id="rd-rfi-set" class="btn" hidden>Set RFI</button>
+      <div id="rd-rfi-box" hidden>
+        <div class="field">
+          <label for="rd-rfi-search">Search RFIs</label>
+          <input type="search" id="rd-rfi-search" maxlength="100" autocomplete="off">
+        </div>
+        <div id="rd-rfi-results" class="results"></div>
+        <form id="rd-rfi-form" novalidate>
+          <div class="field" id="f-rfi-rfi_no">
+            <label for="rfi-rfi_no">Or type the RFI number</label>
+            <input type="text" id="rfi-rfi_no" maxlength="60" autocomplete="off" autocapitalize="characters">
+            <div class="err" id="e-rfi-rfi_no" hidden></div>
+          </div>
+          <div class="field" id="f-rfi-rfi_title">
+            <label for="rfi-rfi_title">RFI title (optional)</label>
+            <input type="text" id="rfi-rfi_title" maxlength="200">
+            <div class="err" id="e-rfi-rfi_title" hidden></div>
+          </div>
+          <button type="submit" id="rd-rfi-save" class="btn btn-primary">Save RFI</button>
+          <button type="button" id="rd-rfi-cancel" class="btn btn-quiet">Cancel</button>
+        </form>
+      </div>
+    </div>
+
+    <div id="rd-signers" class="card">
+      <h2>Signers</h2>
+      <div id="rd-signers-view"></div>
+      <button type="button" id="rd-signers-choose" class="btn" hidden>Choose signers</button>
+      <form id="rd-signers-form" novalidate hidden>
+        <p id="rd-signers-loading" class="muted" hidden>Loading&hellip;</p>
+        <div id="rd-signers-picks"></div>
+        <p id="rd-signers-err" class="err" role="alert" hidden></p>
+        <button type="submit" id="rd-signers-save" class="btn btn-primary">Save signers</button>
+        <button type="button" id="rd-signers-cancel" class="btn btn-quiet">Cancel</button>
+      </form>
+    </div>
+
+    <div id="rd-check" class="card">
+      <h2>Before submit</h2>
+      <ul id="rd-check-list" class="checks"></ul>
+    </div>
+  </div>
+</section>
+
+<section id="view-photo" class="view" hidden>
+  <button type="button" id="ph-back" class="btn btn-quiet">&larr; Report</button>
+  <h1 id="ph-title">Photo</h1>
+  <p id="ph-loading" class="muted" hidden>Loading full size&hellip;</p>
+  <button type="button" id="ph-retry" class="btn" hidden>Try again</button>
+  <img id="ph-img" class="full" alt="">
+  <div class="card"><dl id="ph-info" class="kv"></dl></div>
+</section>
+
+<script>
+var Detail = (function () {
+  var ARM_MS = 4000;
+  var MAX_SIGNERS = 10;
+  var THUMB_BATCH = 6;
+  var FLAG_TEXT = {
+    no_gps: 'No GPS',
+    low_gps_accuracy: 'GPS not accurate',
+    clock_skew: 'Phone clock is wrong',
+    old_file: 'Older photo'
+  };
+  var STEPS = [['sinopec', 'Sinopec'], ['ptt', 'PTT / WTL']];
+
+  var el = Ui.el;
+  var detailId = '';
+  var report = null;
+  var full = false;       /* report came from reportGet: photos, rfi, signers, limits */
+  var loadSeq = 0;
+  var thumbs = {};        /* photo_id -> base64, '' = no preview */
+  var thumbBusy = false;
+  var edit = null;        /* {id, value, error, busy} caption being edited */
+  var armed = null;       /* {key, timer} second tap pending */
+  var photoBusy = false;
+  var rfiWarn = false;
+  var rfiSeq = 0;
+  var rfiTimer = null;
+  var rfiBusy = false;
+  var signSeq = 0;
+  var signBusy = false;
+  var viewSeq = 0;
+  var viewing = null;     /* photo in the full-size view */
+  var scrollBack = 0;
+
+  function me() { return App.user() || {}; }
+
+  function canEdit() {
+    return !!report && me().role === 'VENDOR' && report.status === 'DRAFT';
+  }
+
+  function canSign() {
+    var u = me();
+    if (!report || report.status !== 'DRAFT') return false;
+    return u.role === 'ADMIN' || (u.role === 'VENDOR' && report.created_by === u.user_id);
+  }
+
+  function message(msg) {
+    el('rd-msg').textContent = msg || '';
+    el('rd-msg').hidden = !msg;
+  }
+
+  function photoList() { return (full && report.photos) || []; }
+
+  /* adds photos whose upload was answered after "since": a list asked for then may lack them */
+  function withUploaded(list, since, skip) {
+    var late = Queue.uploadedSince(detailId, since);
+    var have = {};
+    var i;
+    for (i = 0; i < list.length; i++) have[list[i].photo_id] = true;
+    for (i = 0; i < late.length; i++) {
+      if (!have[late[i].photo_id] && late[i].photo_id !== skip) list.push(late[i]);
+    }
+    return list;
+  }
+
+  function jpegUrl(b64) { return 'data:image/jpeg;base64,' + b64; }
+
+  function flagWords(flags) {
+    var out = [];
+    var i;
+    for (i = 0; flags && i < flags.length; i++) out.push(FLAG_TEXT[flags[i]] || flags[i]);
+    return out;
+  }
+
+  function failText(it) {
+    if (it.err === 'Invalid' && it.detail === 'max_photos') return 'This report already has the maximum number of photos.';
+    if (it.err === 'Invalid' && it.detail === 'caption') return 'The caption was not accepted.';
+    if (it.err === 'Invalid') return 'The server did not accept this photo' + (it.detail ? ' (' + it.detail + ').' : '.');
+    if (it.err === 'Conflict') return 'The report is no longer a draft, or the photo is on another report.';
+    if (it.err === 'NotFound') return 'The report was not found.';
+    if (it.err === 'Forbidden') return 'You are not allowed to add photos to this report.';
+    return 'The server could not read this upload.';
+  }
+
+  /* ---------- confirm by second tap ---------- */
+  function disarm() {
+    if (armed) clearTimeout(armed.timer);
+    armed = null;
+  }
+
+  /* true on the second tap */
+  function confirmTap(key) {
+    if (armed && armed.key === key) {
+      disarm();
+      return true;
+    }
+    disarm();
+    armed = { key: key, timer: setTimeout(function () { armed = null; renderPhotos(); }, ARM_MS) };
+    renderPhotos();
+    return false;
+  }
+
+  function armedButton(key, label, armedLabel, cls, action) {
+    var on = !!armed && armed.key === key;
+    return Ui.button(on ? armedLabel : label, 'btn-danger ' + cls + (on ? ' armed' : ''), function () {
+      if (!photoBusy && confirmTap(key)) action();
+    });
+  }
+
+  /* ---------- thumbs ---------- */
+  function applyThumbs() {
+    var imgs = el('rd-photos').querySelectorAll('img[data-thumb]');
+    var b64;
+    var i;
+    for (i = 0; i < imgs.length; i++) {
+      b64 = thumbs[imgs[i].getAttribute('data-thumb')];
+      if (b64 && !imgs[i].getAttribute('src')) imgs[i].src = jpegUrl(b64);
+    }
+  }
+
+  function loadThumbs() {
+    var list = photoList();
+    var ids = [];
+    var id = detailId;
+    var i;
+    if (thumbBusy || App.current() !== 'report') return;
+    for (i = 0; i < list.length && ids.length < THUMB_BATCH; i++) {
+      if (thumbs[list[i].photo_id] === undefined) ids.push(list[i].photo_id);
+    }
+    if (!ids.length) return;
+    thumbBusy = true;
+    rpc('photoThumbs', { report_id: id, photo_ids: ids }, function (res) {
+      var j;
+      thumbBusy = false;
+      if (id !== detailId) { loadThumbs(); return; }
+      /* a failed batch is asked again at the next load of this report */
+      if (!res.ok || !res.data) return;
+      for (j = 0; j < ids.length; j++) thumbs[ids[j]] = res.data[ids[j]] || '';
+      applyThumbs();
+      loadThumbs();
+    });
+  }
+
+  /* ---------- photo grid ---------- */
+  function openArea(photo, src, lines, queued) {
+    var b = Ui.node('button', 'photo-open');
+    var img = Ui.node('img', 'photo-thumb');
+    var text = Ui.node('span', 'photo-text');
+    var i;
+    b.type = 'button';
+    img.alt = 'Photo';
+    img.setAttribute('data-thumb', photo.photo_id);
+    if (src) img.src = jpegUrl(src);
+    for (i = 0; i < lines.length; i++) if (lines[i]) text.appendChild(lines[i]);
+    b.appendChild(img);
+    b.appendChild(text);
+    b.onclick = function () { openPhoto(photo, queued); };
+    return b;
+  }
+
+  function captionForm(p) {
+    var form = Ui.node('form', 'photo-edit');
+    var field = Ui.node('div', 'field' + (edit.error ? ' bad' : ''));
+    var label = Ui.node('label', '', 'Caption');
+    var input = Ui.node('input');
+    var save = Ui.node('button', 'btn btn-primary', edit.busy ? 'Saving…' : 'Save caption');
+    input.type = 'text';
+    input.maxLength = 200;
+    input.id = 'cap-' + p.photo_id;
+    input.value = edit.value;
+    input.readOnly = edit.busy;
+    input.oninput = function () { if (edit) edit.value = input.value; };
+    label.setAttribute('for', input.id);
+    save.type = 'submit';
+    save.disabled = edit.busy;
+    form.noValidate = true;
+    field.appendChild(label);
+    field.appendChild(input);
+    if (edit.error) field.appendChild(Ui.node('div', 'err', edit.error));
+    form.appendChild(field);
+    form.appendChild(save);
+    form.appendChild(Ui.button('Cancel', 'btn-quiet', function () { edit = null; renderPhotos(); }));
+    form.onsubmit = function (ev) {
+      ev.preventDefault();
+      saveCaption();
+      return false;
+    };
+    return form;
+  }
+
+  function photoCard(p, index, total, canMove) {
+    var box = Ui.node('div', 'card photo');
+    var flags = Ui.node('span', 'line');
+    var words = flagWords(p.flags);
+    var row;
+    var b;
+    var i;
+    box.setAttribute('data-photo', p.photo_id);
+    for (i = 0; i < words.length; i++) {
+      flags.appendChild(Ui.node('span', 'badge warn', words[i]));
+      flags.appendChild(document.createTextNode(' '));
+    }
+    box.appendChild(openArea(p, thumbs[p.photo_id], [
+      Ui.node('strong', 'line', '#' + (index + 1)),
+      Ui.node('span', 'line', p.caption),
+      Ui.node('span', 'line muted', Ui.when(p.captured_at)),
+      words.length ? flags : null
+    ], false));
+    if (!canEdit()) return box;
+    if (edit && edit.id === p.photo_id) {
+      box.appendChild(captionForm(p));
+      return box;
+    }
+    row = Ui.node('div', 'btn-row');
+    b = Ui.button('Move up', 'act-up', function () { move(index, -1); });
+    b.disabled = !canMove || index === 0 || photoBusy;
+    row.appendChild(b);
+    b = Ui.button('Move down', 'act-down', function () { move(index, 1); });
+    b.disabled = !canMove || index === total - 1 || photoBusy;
+    row.appendChild(b);
+    box.appendChild(row);
+    row = Ui.node('div', 'btn-row');
+    b = Ui.button('Edit caption', 'act-caption', function () {
+      disarm();
+      edit = { id: p.photo_id, value: p.caption, error: '', busy: false };
+      renderPhotos();
+      if (el('cap-' + p.photo_id)) el('cap-' + p.photo_id).focus();
+    });
+    b.disabled = photoBusy;
+    row.appendChild(b);
+    b = armedButton(p.photo_id, 'Delete', 'Tap again to delete', 'act-delete', function () { removePhoto(p.photo_id); });
+    b.disabled = photoBusy;
+    row.appendChild(b);
+    box.appendChild(row);
+    return box;
+  }
+
+  function queuedCard(it) {
+    var box = Ui.node('div', 'card photo');
+    var state = Ui.node('span', 'line');
+    var label = it.state === 'failed' ? 'Failed' : (it.state === 'uploading' ? 'Uploading' : 'Waiting');
+    var row;
+    var p = {
+      photo_id: it.photo_id, caption: it.meta.caption, captured_at: it.meta.captured_at,
+      lat: it.meta.lat, lon: it.meta.lon, accuracy_m: it.meta.accuracy_m, thumb_b64: it.thumb_b64
+    };
+    box.setAttribute('data-queued', it.photo_id);
+    state.appendChild(Ui.node('span', 'badge ' + (it.state === 'failed' ? 'bad' : 'warn'), label));
+    box.appendChild(openArea(p, it.thumb_b64, [
+      state,
+      Ui.node('span', 'line', p.caption),
+      Ui.node('span', 'line muted', Ui.when(p.captured_at))
+    ], true));
+    if (it.state !== 'failed') return box;
+    box.appendChild(Ui.node('p', 'err', failText(it)));
+    row = Ui.node('div', 'btn-row');
+    row.appendChild(Ui.button('Try again', 'act-retry', function () { disarm(); Queue.retry(it.photo_id); }));
+    row.appendChild(armedButton('q' + it.photo_id, 'Remove', 'Tap again to remove', 'act-remove', function () {
+      Queue.remove(it.photo_id);
+    }));
+    box.appendChild(row);
+    return box;
+  }
+
+  /*
+   * Cards are kept while their content is unchanged, so an upload in the
+   * background does not take the focus from a caption being typed.
+   */
+  function renderPhotos() {
+    var box = el('rd-photos');
+    var photos = photoList();
+    var queued = detailId ? Queue.items(detailId) : [];
+    var have = {};
+    var waiting = [];
+    var wanted = [];
+    var keys = {};
+    var old = {};
+    var canMove;
+    var node;
+    var i;
+    for (i = 0; i < photos.length; i++) have[photos[i].photo_id] = true;
+    for (i = 0; i < queued.length; i++) if (!have[queued[i].photo_id]) waiting.push(queued[i]);
+    canMove = !queued.length;
+
+    function plan(key, sig, build) {
+      wanted.push({ key: key, sig: JSON.stringify(sig), build: build });
+      keys[key] = true;
+    }
+    function addPhoto(p, index) {
+      var editing = !!edit && edit.id === p.photo_id;
+      /* a card in caption edit has no move or delete buttons, so they do not rebuild it */
+      var state = editing
+        ? ['edit', edit.busy, edit.error]
+        : [photos.length, canMove, photoBusy, !!armed && armed.key === p.photo_id];
+      plan('p' + p.photo_id, [p.caption, p.captured_at, p.flags, index, canEdit(), state],
+        function () { return photoCard(p, index, photos.length, canMove); });
+    }
+    function addQueued(it) {
+      plan('q' + it.photo_id, [it.state, it.err, it.detail, !!armed && armed.key === 'q' + it.photo_id],
+        function () { return queuedCard(it); });
+    }
+    for (i = 0; i < photos.length; i++) addPhoto(photos[i], i);
+    for (i = 0; i < waiting.length; i++) addQueued(waiting[i]);
+
+    for (i = box.children.length - 1; i >= 0; i--) {
+      node = box.children[i];
+      if (keys[node.getAttribute('data-key')]) old[node.getAttribute('data-key')] = node;
+      else box.removeChild(node);
+    }
+    for (i = 0; i < wanted.length; i++) {
+      node = old[wanted[i].key];
+      if (!node || node.getAttribute('data-sig') !== wanted[i].sig) {
+        node = wanted[i].build();
+        node.setAttribute('data-key', wanted[i].key);
+        node.setAttribute('data-sig', wanted[i].sig);
+        if (old[wanted[i].key]) box.replaceChild(node, old[wanted[i].key]);
+      }
+      if (box.children[i] !== node) box.insertBefore(node, box.children[i] || null);
+    }
+
+    el('rd-photos-box').hidden = !full && !wanted.length;
+    el('rd-photos-empty').hidden = !full || wanted.length > 0;
+    el('rd-order-note').hidden = !(canEdit() && queued.length && photos.length > 1);
+    applyThumbs();
+  }
+
+  /* ---------- photo changes ---------- */
+  /* an answer that carries the new state: a reportGet still on its way is older */
+  function changed() {
+    loadSeq++;
+    el('rd-loading').hidden = true;
+  }
+
+  function conflict() {
+    edit = null;
+    message('This report was changed. Showing the latest version.');
+    window.scrollTo(0, 0);
+    load();
+  }
+
+  /* one request at a time; ok(data) runs only while the same report is open */
+  function photoCall(fn, data, ok, bad) {
+    var id = detailId;
+    photoBusy = true;
+    disarm();
+    message('');
+    Banner.hide();
+    renderPhotos();
+    rpc(fn, data, function (res) {
+      photoBusy = false;
+      /* another report, or this one is being read again: the load brings the state */
+      if (id !== detailId || !report || !full) {
+        renderPhotos();
+        return;
+      }
+      if (res.ok && res.data) {
+        changed();
+        ok(res.data);
+        render();
+      } else if (res.err === 'Conflict') {
+        conflict();
+        render();
+      } else {
+        if (bad) bad(res);
+        renderPhotos();
+      }
+    });
+  }
+
+  function move(index, by) {
+    var ids = [];
+    var photos = photoList();
+    var t;
+    var i;
+    if (photoBusy || Queue.items(detailId).length) return;
+    for (i = 0; i < photos.length; i++) ids.push(photos[i].photo_id);
+    if (index + by < 0 || index + by >= ids.length) return;
+    t = ids[index];
+    ids[index] = ids[index + by];
+    ids[index + by] = t;
+    t = Date.now();
+    photoCall('photoReorder', { report_id: detailId, photo_ids: ids }, function (list) {
+      report.photos = withUploaded(list, t, '');
+    });
+  }
+
+  function removePhoto(id) {
+    var asked = Date.now();
+    photoCall('photoDelete', { photo_id: id }, function (list) {
+      report.photos = withUploaded(list, asked, id);
+      report.photo_count = report.photos.length;
+      delete thumbs[id];
+    });
+  }
+
+  function saveCaption() {
+    var mine = edit;
+    var value;
+    if (!mine || mine.busy || photoBusy) return;
+    value = Ui.trim(mine.value);
+    if (!value) {
+      mine.error = 'Enter a caption.';
+      renderPhotos();
+      return;
+    }
+    mine.busy = true;
+    mine.error = '';
+    photoCall('photoUpdate', { photo_id: mine.id, caption: value }, function (p) {
+      var i;
+      for (i = 0; i < report.photos.length; i++) if (report.photos[i].photo_id === p.photo_id) report.photos[i] = p;
+      if (edit === mine) edit = null;
+    }, function (res) {
+      mine.busy = false;
+      if (res.err === 'Invalid') mine.error = 'Please check the caption.';
+    });
+  }
+
+  /* ---------- full size ---------- */
+  function showFull(b64) {
+    el('ph-loading').hidden = true;
+    el('ph-retry').hidden = !!b64;
+    if (b64) el('ph-img').src = jpegUrl(b64);
+  }
+
+  function loadFull() {
+    var seq = ++viewSeq;
+    var p = viewing.photo;
+    el('ph-loading').hidden = false;
+    el('ph-retry').hidden = true;
+    if (viewing.queued) {
+      Queue.payload(p.photo_id, function (b64) { if (seq === viewSeq) showFull(b64); });
+      return;
+    }
+    rpc('photoGet', { photo_id: p.photo_id }, function (res) {
+      if (seq !== viewSeq) return;
+      showFull(res.ok && res.data ? res.data.b64 : '');
+    });
+  }
+
+  function openPhoto(p, queued) {
+    var dl = el('ph-info');
+    var small = queued ? p.thumb_b64 : thumbs[p.photo_id];
+    var gps = p.lat !== null && p.lat !== undefined && p.lat !== '';
+    scrollBack = window.pageYOffset || 0;
+    viewing = { photo: p, queued: queued };
+    Banner.hide();
+    el('ph-title').textContent = queued ? 'Photo not yet uploaded' : 'Photo #' + p.seq;
+    el('ph-img').alt = p.caption;
+    if (small) el('ph-img').src = jpegUrl(small);
+    else el('ph-img').removeAttribute('src');
+    dl.innerHTML = '';
+    App.addRow(dl, 'Caption', p.caption);
+    App.addRow(dl, 'Taken', Ui.when(p.captured_at));
+    if (!queued) App.addRow(dl, 'Received', Ui.when(p.received_at));
+    App.addRow(dl, 'Location', gps
+      ? Number(p.lat).toFixed(6) + ', ' + Number(p.lon).toFixed(6) + ' ±' + Math.round(p.accuracy_m) + ' m'
+      : 'No GPS');
+    if (!queued) {
+      App.addRow(dl, 'Checks', flagWords(p.flags).join(', '));
+      App.addRow(dl, 'Size', p.bytes ? Math.round(p.bytes / 1024) + ' KB' : '');
+    }
+    App.show('photo');
+    loadFull();
+  }
+
+  function closePhoto() {
+    Banner.hide();
+    App.show('report');
+    render();
+    window.scrollTo(0, scrollBack);
+  }
+
+  /* ---------- RFI ---------- */
+  function currentRfi() {
+    if (!report) return null;
+    if (report.rfi) return report.rfi;
+    return report.rfi_no ? { rfi_id: report.rfi_id, rfi_no: report.rfi_no, rfi_title: '' } : null;
+  }
+
+  function renderRfi() {
+    var rfi = currentRfi();
+    el('rd-rfi-value').textContent = rfi ? rfi.rfi_no + (rfi.rfi_title ? ' · ' + rfi.rfi_title : '') : 'Not set';
+    el('rd-rfi-warn').hidden = !(rfi && rfiWarn);
+    el('rd-rfi-set').hidden = !canEdit() || !el('rd-rfi-box').hidden;
+    if (!canEdit()) el('rd-rfi-box').hidden = true;
+  }
+
+  function closeRfi() {
+    rfiSeq++;
+    clearTimeout(rfiTimer);
+    el('rd-rfi-box').hidden = true;
+    el('rd-rfi-results').innerHTML = '';
+  }
+
+  function rfiResult(r) {
+    var b = Ui.node('button', 'suggest-item', r.rfi_no + (r.rfi_title ? ' · ' + r.rfi_title : ''));
+    b.type = 'button';
+    b.onclick = function () { confirmRfi({ rfi_id: r.rfi_id }); };
+    return b;
+  }
+
+  function searchRfi() {
+    var seq = ++rfiSeq;
+    var box = el('rd-rfi-results');
+    box.innerHTML = '';
+    box.appendChild(Ui.node('p', 'muted', 'Searching…'));
+    rpc('rfiSearch', { text: Ui.trim(el('rd-rfi-search').value) }, function (res) {
+      var i;
+      if (seq !== rfiSeq) return;
+      box.innerHTML = '';
+      if (!res.ok || !res.data) return;
+      if (!res.data.length) box.appendChild(Ui.node('p', 'muted', 'No RFI found. Type the number below.'));
+      for (i = 0; i < res.data.length; i++) box.appendChild(rfiResult(res.data[i]));
+    });
+  }
+
+  function openRfi() {
+    message('');
+    Banner.hide();
+    el('rd-rfi-search').value = '';
+    el('rfi-rfi_no').value = '';
+    el('rfi-rfi_title').value = '';
+    Ui.showErrors('rfi', ['rfi_no', 'rfi_title'], {});
+    el('rd-rfi-box').hidden = false;
+    renderRfi();
+    searchRfi();
+  }
+
+  function setRfiBusy(on) {
+    rfiBusy = on;
+    el('rd-rfi-save').disabled = on;
+    el('rd-rfi-save').textContent = on ? 'Saving…' : 'Save RFI';
+  }
+
+  function confirmRfi(data) {
+    var id = detailId;
+    if (rfiBusy) return;
+    setRfiBusy(true);
+    Banner.hide();
+    data.report_id = id;
+    rpc('rfiConfirm', data, function (res) {
+      var d = res.data;
+      setRfiBusy(false);
+      if (id !== detailId || !report || !full) return;
+      if (res.ok && d) {
+        changed();
+        report.rfi = { rfi_id: d.rfi_id, rfi_no: d.rfi_no, rfi_title: d.rfi_title };
+        report.rfi_id = d.rfi_id;
+        report.rfi_no = d.rfi_no;
+        rfiWarn = d.format_ok === false;
+        closeRfi();
+        render();
+      } else if (res.err === 'Invalid') {
+        Ui.serverInvalid('rfi', ['rfi_no', 'rfi_title'], res.detail);
+      } else if (res.err === 'Conflict') {
+        closeRfi();
+        conflict();
+      }
+    });
+  }
+
+  function submitRfi(ev) {
+    var no = Ui.trim(el('rfi-rfi_no').value);
+    ev.preventDefault();
+    if (Ui.showErrors('rfi', ['rfi_no', 'rfi_title'], no ? {} : { rfi_no: 'Enter the RFI number.' })) return false;
+    confirmRfi({ rfi_no: no, rfi_title: Ui.trim(el('rfi-rfi_title').value) });
+    return false;
+  }
+
+  /* ---------- signers ---------- */
+  function person(s) {
+    var line = Ui.node('p', 'signer');
+    line.appendChild(Ui.node('strong', '', s.full_name));
+    line.appendChild(Ui.node('span', 'muted line', [s.position, s.company_name].join(' · ')));
+    if (s.active === false) line.appendChild(Ui.node('span', 'badge bad', 'No longer active'));
+    return line;
+  }
+
+  function picked(step) {
+    return (report && report.signers && report.signers[step]) || [];
+  }
+
+  function renderSigners() {
+    var box = el('rd-signers-view');
+    var list;
+    var i;
+    var j;
+    box.innerHTML = '';
+    for (i = 0; i < STEPS.length; i++) {
+      list = picked(STEPS[i][0]);
+      box.appendChild(Ui.node('h3', '', STEPS[i][1]));
+      if (!list.length) box.appendChild(Ui.node('p', 'muted', 'Not chosen'));
+      for (j = 0; j < list.length; j++) box.appendChild(person(list[j]));
+    }
+    if (!canSign()) el('rd-signers-form').hidden = true;
+    box.hidden = !el('rd-signers-form').hidden;
+    el('rd-signers-choose').hidden = !canSign() || !el('rd-signers-form').hidden;
+  }
+
+  function signersError(msg) {
+    el('rd-signers-err').textContent = msg || '';
+    el('rd-signers-err').hidden = !msg;
+  }
+
+  function closeSigners() {
+    signSeq++;
+    el('rd-signers-form').hidden = true;
+    el('rd-signers-picks').innerHTML = '';
+    signersError('');
+  }
+
+  function check(step, s, on) {
+    var label = Ui.node('label', 'radio');
+    var input = Ui.node('input');
+    var text = Ui.node('span');
+    input.type = 'checkbox';
+    input.value = s.user_id;
+    input.checked = on;
+    input.setAttribute('data-step', step);
+    text.appendChild(Ui.node('strong', 'line', s.full_name));
+    text.appendChild(Ui.node('span', 'muted line', [s.position, s.company_name].join(' · ')));
+    if (s.active === false) text.appendChild(Ui.node('span', 'badge bad', 'No longer active'));
+    label.appendChild(input);
+    label.appendChild(text);
+    return label;
+  }
+
+  function fillPicks(candidates, keep) {
+    var box = el('rd-signers-picks');
+    var set;
+    var list;
+    var now;
+    var seen;
+    var step;
+    var on;
+    var i;
+    var j;
+    box.innerHTML = '';
+    for (i = 0; i < STEPS.length; i++) {
+      step = STEPS[i][0];
+      list = candidates[step] || [];
+      now = picked(step);
+      set = Ui.node('fieldset', 'field');
+      set.id = 'f-sg-' + step;
+      set.appendChild(Ui.node('legend', '', STEPS[i][1]));
+      if (!list.length) set.appendChild(Ui.node('p', 'notice', 'No approved ' + STEPS[i][1] + ' users yet. Contact admin.'));
+      seen = {};
+      for (j = 0; j < list.length; j++) seen[list[j].user_id] = true;
+      /* someone already picked may stay, even when no longer a candidate */
+      for (j = 0; j < now.length; j++) if (!seen[now[j].user_id]) list = list.concat([now[j]]);
+      on = {};
+      for (j = 0; j < now.length; j++) on[now[j].user_id] = true;
+      for (j = 0; j < list.length; j++) {
+        set.appendChild(check(step, list[j], keep ? !!keep[step + list[j].user_id] : !!on[list[j].user_id]));
+      }
+      box.appendChild(set);
+    }
+  }
+
+  function ticked() {
+    var inputs = el('rd-signers-picks').querySelectorAll('input[data-step]');
+    var out = {};
+    var i;
+    for (i = 0; i < inputs.length; i++) {
+      if (inputs[i].checked) out[inputs[i].getAttribute('data-step') + inputs[i].value] = true;
+    }
+    return out;
+  }
+
+  function loadCandidates(keep) {
+    var seq = ++signSeq;
+    el('rd-signers-loading').hidden = false;
+    el('rd-signers-save').disabled = true;
+    rpc('signerCandidates', {}, function (res) {
+      if (seq !== signSeq) return;
+      el('rd-signers-loading').hidden = true;
+      if (!res.ok || !res.data) {
+        signersError('Could not load the list. Tap Cancel and try again.');
+        return;
+      }
+      fillPicks(res.data, keep);
+      el('rd-signers-save').disabled = signBusy;
+    });
+  }
+
+  function openSigners() {
+    message('');
+    Banner.hide();
+    signersError('');
+    el('rd-signers-picks').innerHTML = '';
+    el('rd-signers-form').hidden = false;
+    renderSigners();
+    loadCandidates(null);
+  }
+
+  function setSignBusy(on) {
+    signBusy = on;
+    el('rd-signers-save').disabled = on;
+    el('rd-signers-save').textContent = on ? 'Saving…' : 'Save signers';
+  }
+
+  function saveSigners(ev) {
+    var id = detailId;
+    var data = { report_id: id, sinopec: [], ptt: [] };
+    var inputs = el('rd-signers-picks').querySelectorAll('input[data-step]');
+    var i;
+    ev.preventDefault();
+    if (signBusy) return false;
+    for (i = 0; i < inputs.length; i++) if (inputs[i].checked) data[inputs[i].getAttribute('data-step')].push(inputs[i].value);
+    if (data.sinopec.length > MAX_SIGNERS || data.ptt.length > MAX_SIGNERS) {
+      signersError('Choose at most ' + MAX_SIGNERS + ' people in each list.');
+      return false;
+    }
+    signersError('');
+    Banner.hide();
+    setSignBusy(true);
+    rpc('reportSignersSet', data, function (res) {
+      setSignBusy(false);
+      if (id !== detailId || !report || !full) return;
+      if (res.ok && res.data) {
+        changed();
+        report.signers = res.data;
+        closeSigners();
+        render();
+      } else if (res.err === 'Invalid') {
+        signersError('Someone on this list can no longer sign. Check the list and save again.');
+        loadCandidates(ticked());
+      } else if (res.err === 'Conflict') {
+        closeSigners();
+        conflict();
+      }
+    });
+    return false;
+  }
+
+  /* ---------- before submit ---------- */
+  function activeCount(step) {
+    var list = picked(step);
+    var n = 0;
+    var i;
+    for (i = 0; i < list.length; i++) if (list[i].active !== false) n++;
+    return n;
+  }
+
+  function renderChecks() {
+    var ul = el('rd-check-list');
+    var rows;
+    var li;
+    var i;
+    el('rd-check').hidden = report.status !== 'DRAFT';
+    rows = [
+      ['At least 1 photo', photoList().length > 0],
+      ['All photos uploaded', !Queue.items(detailId).length],
+      ['RFI set', !!currentRfi()],
+      ['1 Sinopec signer', activeCount('sinopec') > 0],
+      ['1 PTT / WTL signer', activeCount('ptt') > 0]
+    ];
+    ul.innerHTML = '';
+    for (i = 0; i < rows.length; i++) {
+      li = Ui.node('li');
+      li.appendChild(Ui.node('span', 'badge ' + (rows[i][1] ? 'ok' : 'warn'), rows[i][1] ? 'Done' : 'Missing'));
+      li.appendChild(document.createTextNode(' ' + rows[i][0]));
+      ul.appendChild(li);
+    }
+  }
+
+  /* ---------- page ---------- */
+  function renderHeader() {
+    var r = report;
+    var dl = el('rd-card');
+    el('rd-title').textContent = r.display_no;
+    dl.innerHTML = '';
+    App.addRow(dl, 'Status', Reports.statusText(r.status));
+    App.addRow(dl, 'Revision', 'R' + (r.rev || 0));
+    App.addRow(dl, 'Title', r.title);
+    App.addRow(dl, 'Station / KP', r.loc_type === 'OTHER' ? r.station_kp + ' (not in the location list)' : r.station_kp);
+    App.addRow(dl, 'Discipline', r.discipline);
+    App.addRow(dl, 'System / Package', r.system_package);
+    App.addRow(dl, 'Inspection', Ui.when(r.inspection_at));
+    App.addRow(dl, 'Vendor', r.vendor_name);
+    App.addRow(dl, 'Remarks', r.remarks);
+    App.addRow(dl, 'Photos', full ? photoList().length : r.photo_count || 0);
+    App.addRow(dl, 'Created by', r.created_by_name);
+    App.addRow(dl, 'Created', Ui.when(r.created_at));
+    App.addRow(dl, 'Submitted', Ui.when(r.submitted_at));
+    App.addRow(dl, 'Last updated', Ui.when(r.updated_at));
+  }
+
+  function render() {
+    el('rd-card-box').hidden = !report;
+    el('rd-edit').hidden = !canEdit();
+    el('rd-capture').hidden = !(canEdit() && full);
+    el('rd-extra').hidden = !full;
+    if (report) renderHeader();
+    else el('rd-title').textContent = 'Report';
+    renderPhotos();
+    if (full) {
+      renderRfi();
+      renderSigners();
+      renderChecks();
+    }
+    Queue.render();
+    loadThumbs();
+  }
+
+  /* Reads the report; what is already on screen stays until the answer. */
+  function load() {
+    var seq = ++loadSeq;
+    var id = detailId;
+    var asked = Date.now();
+    var k;
+    for (k in thumbs) if (thumbs.hasOwnProperty(k) && !thumbs[k]) delete thumbs[k];
+    el('rd-retry').hidden = true;
+    el('rd-loading').hidden = false;
+    rpc('reportGet', { report_id: id }, function (res) {
+      if (seq !== loadSeq) return;
+      el('rd-loading').hidden = true;
+      if (!res.ok || !res.data) {
+        el('rd-retry').hidden = false;
+        return;
+      }
+      report = res.data;
+      full = true;
+      report.photos = report.photos || [];
+      /* photos that finished uploading while this answer was on its way */
+      report.photos = withUploaded(report.photos, asked, '');
+      if (App.current() === 'report') render();
+    });
+  }
+
+  function reset(id) {
+    if (id !== detailId) {
+      thumbs = {};
+      rfiWarn = false;
+      el('rd-photos').innerHTML = '';
+    }
+    detailId = id;
+    edit = null;
+    disarm();
+    closeRfi();
+    closeSigners();
+  }
+
+  /* from the list or the Home badge */
+  function open(id) {
+    Banner.hide();
+    reset(id);
+    report = null;
+    full = false;
+    message('');
+    App.show('report');
+    render();
+    load();
+  }
+
+  /* with a report answered by reportCreate / reportUpdate, or kept from before */
+  function show(r) {
+    var keep = report === r && full;
+    loadSeq++;
+    reset(r.report_id);
+    report = r;
+    full = keep;
+    el('rd-loading').hidden = true;
+    el('rd-retry').hidden = true;
+    App.show('report');
+    render();
+    if (!full) load();
+  }
+
+  /* back from the camera: show at once, then refresh */
+  function resume() {
+    Banner.hide();
+    App.show('report');
+    render();
+    load();
+  }
+
+  Queue.on(function (ev) {
+    var list;
+    var i;
+    if (ev.type === 'uploaded' && full && report && report.report_id === ev.report_id && !ev.photo.deleted) {
+      list = report.photos;
+      for (i = 0; i < list.length && list[i].photo_id !== ev.photo.photo_id; i++) {}
+      if (i === list.length) list.push(ev.photo);
+      thumbs[ev.photo.photo_id] = ev.thumb_b64;
+    }
+    if (App.current() !== 'report') return;
+    renderPhotos();
+    if (full) {
+      renderHeader();
+      renderChecks();
+    }
+  });
+
+  App.onLeave('photo', function () {
+    viewSeq++;
+    el('ph-img').removeAttribute('src');
+  });
+
+  window.addEventListener('load', function () {
+    el('rd-back').onclick = function () { Banner.hide(); Reports.openList(); };
+    el('rd-retry').onclick = function () { Banner.hide(); load(); };
+    el('rd-edit').onclick = function () { if (report) Reports.openEdit(report); };
+    el('rd-capture').onclick = function () { if (report && full) Capture.open(report, resume); };
+    el('ph-back').onclick = closePhoto;
+    el('ph-retry').onclick = function () { Banner.hide(); loadFull(); };
+    el('rd-rfi-set').onclick = openRfi;
+    el('rd-rfi-cancel').onclick = function () { Banner.hide(); closeRfi(); renderRfi(); };
+    el('rd-rfi-form').onsubmit = submitRfi;
+    el('rd-rfi-search').oninput = function () {
+      clearTimeout(rfiTimer);
+      rfiTimer = setTimeout(searchRfi, 400);
+    };
+    el('rd-signers-choose').onclick = openSigners;
+    el('rd-signers-cancel').onclick = function () { Banner.hide(); closeSigners(); renderSigners(); };
+    el('rd-signers-form').onsubmit = saveSigners;
+  });
+
+  return { open: open, show: show, message: message };
+}());
+</script>

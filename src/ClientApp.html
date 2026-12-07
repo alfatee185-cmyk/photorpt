@@ -1,8 +1,8 @@
 <!--
   FILE    : ClientApp.html
   PROJECT : PhotoRpt — HtmlService client
-  REV     : 04
-  DATE    : 07/12/2026 08:10
+  REV     : 06
+  DATE    : 07/12/2026 11:45
   AUTHOR  : tp
   SUMMARY : Boot sequence, view switching, Login / Register / Waiting / Not approved / Home.
             Ui = small DOM and form helpers shared by the other client partials.
@@ -11,6 +11,8 @@
   Rev 02 | 06/12/2026 08:14 | Spike buttons on every account view; Open-in-browser keeps pending params
   Rev 03 | 06/12/2026 12:00 | T7 contract REV 04: LINE-only login, status routing via me(), Register/Waiting/Not approved views
   Rev 04 | 07/12/2026 08:10 | T13: Home by role; Ui helpers; App.user / App.current / App.addRow
+  Rev 05 | 07/12/2026 11:00 | T19: upload queue starts after login; Home waiting badge
+  Rev 06 | 07/12/2026 11:45 | T20: Home badge opens ClientDetail
 -->
 <script>
 var Ui = (function () {
@@ -212,6 +214,7 @@ var App = (function () {
     el('home-companies').hidden = u.role !== 'ADMIN';
     el('home-reports').textContent = u.role === 'VENDOR' ? 'My reports' : 'Reports';
     show('home');
+    Queue.render();
     if (u.role === 'ADMIN') Admin.loadPendingCount();
   }
 
@@ -390,7 +393,10 @@ var App = (function () {
   function route(u) {
     var st = u ? u.status : '';
     user = u;
-    if (st === 'ACTIVE') showHome();
+    if (st === 'ACTIVE') {
+      showHome();
+      Queue.kick();
+    }
     else if (st === 'PENDING') showWaiting();
     else if (st === 'REJECTED' || st === 'DISABLED') showRejected();
     else showRegister(u);
@@ -463,6 +469,14 @@ var App = (function () {
     onClickAll('input[name=reg-party]', function () { setFieldError('party', ''); loadCompanies(this.value, ''); });
     el('home-logout').onclick = function () { logout(this); };
     el('home-users').onclick = function () { Banner.hide(); Admin.openUsers(); };
+    el('home-queue').onclick = function () {
+      var list = Queue.items('');
+      var i;
+      if (!list.length) return;
+      for (i = 0; i < list.length - 1 && list[i].state !== 'failed'; i++) {}
+      Banner.hide();
+      Detail.open(list[list[i].state === 'failed' ? i : 0].report_id);
+    };
     el('home-companies').onclick = function () { Banner.hide(); Admin.openCompanies(); };
     onClickAll('.open-s1', function () { Spikes.openS1(); });
     onClickAll('.open-s7', function () { Spikes.openS7(); });

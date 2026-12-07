@@ -1,0 +1,505 @@
+<!--
+  FILE    : ClientQueue.html
+  PROJECT : PhotoRpt — HtmlService client
+  REV     : 01
+  DATE    : 07/12/2026 11:00
+  AUTHOR  : tp
+  SUMMARY : Img = shrink, stamp and thumbnail a camera picture.
+            Queue = IndexedDB upload queue (memory fallback) and uploader.
+            A photo leaves the queue only after the server answers ok, or when
+            the user removes a failed one. Contract day3-interface REV 01.
+  REVISION HISTORY:
+  Rev 01 | 07/12/2026 11:00 | Initial creation (T19)
+-->
+<script>
+var Img = (function () {
+  var THUMB_PX = 400;
+  var THUMB_MAX = 95000;     /* base64 characters */
+  var PHOTO_MAX = 2000000;
+
+  function two(n) { return (n < 10 ? '0' : '') + n; }
+
+  /* Bangkok wall clock of an instant, whatever the phone's time zone */
+  function bangkok(ms) {
+    var d = new Date(ms + 7 * 3600000);
+    return {
+      date: d.getUTCFullYear() + '-' + two(d.getUTCMonth() + 1) + '-' + two(d.getUTCDate()),
+      time: two(d.getUTCHours()) + ':' + two(d.getUTCMinutes()) + ':' + two(d.getUTCSeconds())
+    };
+  }
+
+  function stampLines(capturedMs, gps, vendor) {
+    var t = bangkok(capturedMs);
+    var out = [t.date + ' ' + t.time + ' +07'];
+    out.push(gps ? gps.lat.toFixed(6) + ', ' + gps.lon.toFixed(6) + ' ±' + gps.acc + ' m' : 'No GPS');
+    if (vendor) out.push(String(vendor));
+    return out;
+  }
+
+  /* Splits one stamp line so that it fits the width. */
+  function wrap(ctx, text, width) {
+    var out = [];
+    var rest = text;
+    var n;
+    var space;
+    while (rest && out.length < 3) {
+      n = rest.length;
+      while (n > 1 && ctx.measureText(rest.slice(0, n)).width > width) n--;
+      if (n < rest.length) {
+        space = rest.lastIndexOf(' ', n);
+        if (space > n / 2) n = space;
+      }
+      out.push(rest.slice(0, n));
+      rest = rest.slice(n).replace(/^\s+/, '');
+    }
+    return out;
+  }
+
+  function stamp(ctx, w, h, lines) {
+    var font = Math.max(12, Math.round(Math.max(w, h) / 42));
+    var pad = Math.round(font * 0.5);
+    var lh = Math.round(font * 1.3);
+    var rows = [];
+    var band;
+    var i;
+    ctx.font = '600 ' + font + 'px -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
+    ctx.textBaseline = 'middle';
+    for (i = 0; i < lines.length; i++) rows = rows.concat(wrap(ctx, lines[i], w - 2 * pad));
+    band = rows.length * lh + 2 * pad;
+    ctx.fillStyle = 'rgba(0,0,0,0.62)';
+    ctx.fillRect(0, h - band, w, band);
+    ctx.fillStyle = '#fff';
+    for (i = 0; i < rows.length; i++) ctx.fillText(rows[i], pad, h - band + pad + i * lh + lh / 2, w - 2 * pad);
+  }
+
+  function release(canvas) {
+    if (canvas) {
+      canvas.width = 0;
+      canvas.height = 0;
+    }
+  }
+
+  function sized(source, sw, sh, longEdge) {
+    var scale = Math.min(1, longEdge / Math.max(sw, sh));
+    var c = document.createElement('canvas');
+    var ctx;
+    c.width = Math.max(1, Math.round(sw * scale));
+    c.height = Math.max(1, Math.round(sh * scale));
+    ctx = c.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.drawImage(source, 0, 0, c.width, c.height);
+    return c;
+  }
+
+  /* base64 JPEG no longer than max characters, or '' */
+  function encode(canvas, quality, max) {
+    var q = quality;
+    var url;
+    var b64;
+    while (q > 0.05) {
+      url = canvas.toDataURL('image/jpeg', q);
+      if (url.indexOf('data:image/jpeg') !== 0) return '';
+      b64 = url.slice(url.indexOf(',') + 1);
+      if (b64.length <= max) return b64;
+      q -= 0.1;
+    }
+    return '';
+  }
+
+  /* img = a loaded <img>. Returns {b64, thumb_b64} or null. */
+  function make(img, lines, maxPx, quality) {
+    var full = null;
+    var small = null;
+    var out = null;
+    var b64;
+    var thumb;
+    try {
+      if (!img.naturalWidth || !img.naturalHeight) return null;
+      full = sized(img, img.naturalWidth, img.naturalHeight, maxPx);
+      stamp(full.getContext('2d'), full.width, full.height, lines);
+      b64 = encode(full, quality, PHOTO_MAX);
+      small = sized(full, full.width, full.height, THUMB_PX);
+      thumb = encode(small, 0.7, THUMB_MAX);
+      if (b64 && thumb) out = { b64: b64, thumb_b64: thumb };
+    } catch (e) {
+      if (window.console) console.log('image work failed: ' + e.name);
+    }
+    release(full);
+    release(small);
+    return out;
+  }
+
+  return { make: make, stampLines: stampLines, bangkok: bangkok };
+}());
+
+var Queue = (function () {
+  var DB_NAME = 'photorpt';
+  var STORE = 'queue';
+  var UPLOAD_TIMEOUT_MS = 60000;
+  var DELAYS = [5, 10, 20, 40, 60];
+  var FINAL = { Invalid: 1, Conflict: 1, NotFound: 1, Forbidden: 1, BadRequest: 1 };
+  var AUTH = { NoSession: 1, SessionExpired: 1, NotActive: 1 };
+
+  var db = null;
+  var opening = false;
+  var waiters = [];
+  var items = [];          /* all users; b64 is kept here only when it could not be stored */
+  var loaded = false;
+  var loading = false;
+  var busy = false;
+  var timer = null;
+  var backoff = false;     /* waiting to retry the first photo */
+  var listeners = [];
+  var done = [];           /* {at, report_id, photo} uploaded while this page is open */
+  var seq = 0;
+
+  /* ---------- IndexedDB ---------- */
+  function open(cb) {
+    var settled = false;
+    var req;
+    function finish(d) {
+      var w;
+      var i;
+      if (settled) {
+        if (d) d.close();
+        return;
+      }
+      settled = true;
+      opening = false;
+      db = d;
+      w = waiters;
+      waiters = [];
+      for (i = 0; i < w.length; i++) w[i](d);
+    }
+    if (db) { cb(db); return; }
+    waiters.push(cb);
+    if (opening) return;
+    opening = true;
+    try {
+      if (!window.indexedDB) { finish(null); return; }
+      req = window.indexedDB.open(DB_NAME, 1);
+      req.onupgradeneeded = function () {
+        if (!req.result.objectStoreNames.contains(STORE)) req.result.createObjectStore(STORE, { keyPath: 'photo_id' });
+      };
+      req.onsuccess = function () {
+        var d = req.result;
+        d.onversionchange = function () { d.close(); db = null; };
+        d.onclose = function () { db = null; };
+        finish(d);
+      };
+      req.onerror = function (ev) {
+        if (ev && ev.preventDefault) ev.preventDefault();
+        finish(null);
+      };
+      /* Safari can leave open() unanswered */
+      setTimeout(function () { finish(null); }, 3000);
+    } catch (e) {
+      finish(null);
+    }
+  }
+
+  /* work(store) returns the request whose result is wanted; cb(ok, result) runs once. */
+  function run(mode, work, cb) {
+    open(function (d) {
+      var settled = false;
+      var guard = null;
+      var tx;
+      var req;
+      function finish(ok, result) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(guard);
+        if (cb) cb(ok, result);
+      }
+      if (!d) { finish(false); return; }
+      try {
+        tx = d.transaction(STORE, mode);
+        req = work(tx.objectStore(STORE));
+        tx.oncomplete = function () { finish(true, req.result); };
+        tx.onabort = function () { finish(false); };
+        tx.onerror = function () { finish(false); };
+        guard = setTimeout(function () { finish(false); }, 8000);
+      } catch (e) {
+        db = null; /* connection lost: open again next time */
+        finish(false);
+      }
+    });
+  }
+
+  function record(it, b64) {
+    return {
+      photo_id: it.photo_id, report_id: it.report_id, user_id: it.user_id, meta: it.meta,
+      b64: b64, thumb_b64: it.thumb_b64, state: it.state === 'failed' ? 'failed' : 'waiting',
+      tries: it.tries, err: it.err, detail: it.detail, at: it.at
+    };
+  }
+
+  function saveState(it) {
+    if (!it.persisted) return;
+    run('readwrite', function (store) {
+      var req = store.get(it.photo_id);
+      req.onsuccess = function () {
+        if (req.result) store.put(record(it, req.result.b64));
+      };
+      return req;
+    });
+  }
+
+  function erase(id) {
+    run('readwrite', function (store) { return store['delete'](id); });
+  }
+
+  /* ---------- items ---------- */
+  function indexOf(id) {
+    var i;
+    for (i = 0; i < items.length; i++) if (items[i].photo_id === id) return i;
+    return -1;
+  }
+
+  function byAge(a, b) { return a.at - b.at; }
+
+  function load(cb) {
+    if (loaded || loading) return;
+    loading = true;
+    run('readonly', function (store) { return store.getAll(); }, function (ok, rows) {
+      var i;
+      var r;
+      loading = false;
+      loaded = ok;
+      for (i = 0; ok && i < rows.length; i++) {
+        r = rows[i];
+        if (!r || indexOf(r.photo_id) !== -1) continue;
+        items.push({
+          photo_id: r.photo_id, report_id: r.report_id, user_id: r.user_id, meta: r.meta, thumb_b64: r.thumb_b64,
+          b64: '', state: r.state === 'failed' ? 'failed' : 'waiting', tries: r.tries || 0,
+          err: r.err || '', detail: r.detail || '', at: r.at || 0, persisted: true
+        });
+      }
+      items.sort(byAge);
+      cb();
+    });
+  }
+
+  function user() {
+    var u = App.user();
+    return u && u.status === 'ACTIVE' && Token.get() ? u : null;
+  }
+
+  /* Only the logged-in user's photos are shown or uploaded. */
+  function mine(reportId) {
+    var u = user();
+    var out = [];
+    var i;
+    for (i = 0; u && i < items.length; i++) {
+      if (items[i].user_id === u.user_id && (!reportId || items[i].report_id === reportId)) out.push(items[i]);
+    }
+    return out;
+  }
+
+  /* ---------- badges and listeners ---------- */
+  function render() {
+    var list = mine('');
+    var badges = document.querySelectorAll('.queue-badge');
+    var notes = document.querySelectorAll('.queue-keep');
+    var memory = false;
+    var failed = 0;
+    var text;
+    var i;
+    for (i = 0; i < list.length; i++) {
+      if (!list[i].persisted && list[i].state !== 'saving') memory = true;
+      if (list[i].state === 'failed') failed++;
+    }
+    text = list.length + (list.length === 1 ? ' photo waiting' : ' photos waiting') + (failed ? ' (' + failed + ' failed)' : '');
+    for (i = 0; i < badges.length; i++) {
+      badges[i].textContent = text;
+      badges[i].hidden = !list.length;
+    }
+    for (i = 0; i < notes.length; i++) notes[i].hidden = !memory;
+  }
+
+  function emit(ev) {
+    var i;
+    render();
+    for (i = 0; i < listeners.length; i++) listeners[i](ev || { type: 'change' });
+  }
+
+  /* ---------- uploader ---------- */
+  function later(it) {
+    var n;
+    it.tries++;
+    n = Math.min(it.tries, DELAYS.length) - 1;
+    clearTimeout(timer);
+    backoff = true;
+    timer = setTimeout(pump, DELAYS[n] * 1000);
+  }
+
+  function retryLater(it) {
+    it.state = 'waiting';
+    later(it);
+    saveState(it);
+    emit();
+  }
+
+  function drop(it) {
+    var i = indexOf(it.photo_id);
+    if (i !== -1) items.splice(i, 1);
+  }
+
+  function answered(it, res) {
+    var photo;
+    busy = false;
+    if (res.ok && res.data && res.data.photo_id) {
+      photo = res.data;
+      drop(it);
+      erase(it.photo_id);
+      if (!photo.deleted) done.push({ at: Date.now(), report_id: it.report_id, photo: photo });
+      emit({ type: 'uploaded', report_id: it.report_id, photo: photo, thumb_b64: it.thumb_b64 });
+      pump();
+    } else if (!res.ok && FINAL[res.err]) {
+      it.state = 'failed';
+      it.err = res.err;
+      it.detail = res.detail || '';
+      saveState(it);
+      emit();
+      pump();
+    } else if (!res.ok && AUTH[res.err]) {
+      /* keep everything; kick() after the next login goes on */
+      it.state = 'waiting';
+      emit();
+    } else {
+      retryLater(it);
+    }
+  }
+
+  function send(it, b64) {
+    var meta = {};
+    var k;
+    for (k in it.meta) if (it.meta.hasOwnProperty(k)) meta[k] = it.meta[k];
+    meta.sent_at = new Date().toISOString();
+    rpc('photoUpload', {
+      photo_id: it.photo_id, report_id: it.report_id, b64: b64, thumb_b64: it.thumb_b64, meta: meta
+    }, function (res) { answered(it, res); }, { timeoutMs: UPLOAD_TIMEOUT_MS, silent: true });
+  }
+
+  /* cb(b64) or cb('', true) when the stored record is gone, cb('') when it cannot be read now */
+  function payload(it, cb) {
+    if (it.b64) { cb(it.b64); return; }
+    run('readonly', function (store) { return store.get(it.photo_id); }, function (ok, rec) {
+      if (!ok) cb('');
+      else if (!rec) cb('', true);
+      else cb(rec.b64);
+    });
+  }
+
+  /* One upload at a time, oldest first. */
+  function pump() {
+    var list;
+    var it = null;
+    var i;
+    clearTimeout(timer);
+    backoff = false;
+    if (busy || !user()) return;
+    list = mine('');
+    for (i = 0; i < list.length; i++) {
+      if (list[i].state === 'waiting') { it = list[i]; break; }
+    }
+    if (!it) return;
+    if (navigator.onLine === false) { later(it); return; }
+    busy = true;
+    it.state = 'uploading';
+    emit();
+    payload(it, function (b64, gone) {
+      if (gone) {
+        /* already handled in another tab */
+        busy = false;
+        drop(it);
+        emit();
+        pump();
+      } else if (!b64) {
+        busy = false;
+        retryLater(it);
+      } else {
+        send(it, b64);
+      }
+    });
+  }
+
+  function kick() {
+    if (!loaded) load(function () { emit(); pump(); });
+    render();
+    pump();
+  }
+
+  /* entry = {photo_id, report_id, user_id, meta, b64, thumb_b64}; cb(stored) */
+  function add(entry, cb) {
+    var it = {
+      photo_id: entry.photo_id, report_id: entry.report_id, user_id: entry.user_id, meta: entry.meta,
+      thumb_b64: entry.thumb_b64, b64: entry.b64, state: 'saving', tries: 0, err: '', detail: '',
+      at: Date.now() * 100 + (seq++ % 100), persisted: false
+    };
+    items.push(it);
+    run('readwrite', function (store) { return store.put(record(it, entry.b64)); }, function (ok) {
+      if (ok) {
+        it.persisted = true;
+        it.b64 = '';
+      }
+      it.state = 'waiting';
+      emit();
+      if (cb) cb(ok);
+      /* a new photo does not cut a running retry delay short */
+      if (!backoff) pump();
+    });
+  }
+
+  function find(id) {
+    var i = indexOf(id);
+    return i === -1 ? null : items[i];
+  }
+
+  function retry(id) {
+    var it = find(id);
+    if (!it || it.state !== 'failed') return;
+    it.state = 'waiting';
+    it.tries = 0;
+    it.err = '';
+    it.detail = '';
+    saveState(it);
+    emit();
+    pump();
+  }
+
+  /* The user's own decision, only for a failed photo. */
+  function remove(id) {
+    var it = find(id);
+    if (!it || it.state !== 'failed') return;
+    drop(it);
+    erase(id);
+    emit();
+  }
+
+  function uploadedSince(reportId, at) {
+    var out = [];
+    var i;
+    for (i = 0; i < done.length; i++) if (done[i].report_id === reportId && done[i].at >= at) out.push(done[i].photo);
+    return out;
+  }
+
+  window.addEventListener('online', kick);
+  window.addEventListener('pageshow', kick);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) kick(); });
+  load(function () { emit(); pump(); });
+
+  return {
+    add: add, retry: retry, remove: remove, kick: kick, render: render,
+    items: mine,
+    payload: function (id, cb) {
+      var it = find(id);
+      if (it) payload(it, cb);
+      else cb('', true);
+    },
+    uploadedSince: uploadedSince,
+    on: function (fn) { listeners.push(fn); }
+  };
+}());
+</script>
