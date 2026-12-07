@@ -1,10 +1,10 @@
 // ═══════════════════════════════════════════════════════
 // FILE    : SheetConfig.gs
 // PROJECT : PhotoRpt — GAS Backend
-// REV     : 03
-// DATE    : 06/12/2026 12:00
+// REV     : 06
+// DATE    : 07/12/2026 11:00
 // AUTHOR  : tp
-// SUMMARY : Registry of every DB tab and its header row (spec v0.3 §5.3).
+// SUMMARY : Registry of every DB tab and its header row (spec v0.7 §5.3).
 //           Column indices are derived lazily by COL_(sheet) — never
 //           hardcode an index anywhere else. Append new columns at the
 //           END of a header list only (live sheets are never rewritten).
@@ -14,6 +14,9 @@
 // Rev 02 | 06/12/2026 08:15 | TEXT_COLS map + applyTextFormat_ (ids kept as text)
 // Rev 03 | 06/12/2026 12:00 | T6 / contract REV 04: USERS schema (party, registered_at, approved_at,
 //        |                  | deleted; auth_provider + google_sub dropped), INVITES removed, status NEW
+// Rev 04 | 07/12/2026 09:00 | T11: REPORT_SIGNERS, WATCHERS, REPORT_NOS tabs; more TEXT_COLS
+// Rev 05 | 07/12/2026 10:15 | REPORTS.updated_at is text (contract REV 03)
+// Rev 06 | 07/12/2026 11:00 | COMPANIES company_name + short_code are text ("007" stays "007")
 // ═══════════════════════════════════════════════════════
 
 /* Top level holds only literals (file load order is unspecified). */
@@ -37,6 +40,9 @@ var HEADERS = {
   MASTER_LOC: ['loc_code', 'loc_type', 'kp_m', 'name', 'lat', 'lon', 'source', 'active'],
   MASTER_PKG: ['system_package', 'discipline', 'subgroup', 'activity', 'source', 'active'],
   COUNTERS: ['counter_key', 'value', 'updated_at'],
+  REPORT_SIGNERS: ['rs_id', 'report_id', 'step', 'user_id', 'added_by', 'added_at', 'deleted'],
+  WATCHERS: ['watch_id', 'user_id', 'scope_type', 'scope_value', 'created_by', 'created_at', 'deleted'],
+  REPORT_NOS: ['report_no', 'report_id', 'issued_at', 'issued_by', 'retired_at'],
   NOTIFY_LOG: ['notify_id', 'event', 'channel', 'recipient', 'report_id', 'payload', 'status', 'attempts',
     'last_error', 'created_at', 'sent_at'],
   EVENT_LOG: ['ts', 'actor_user_id', 'action', 'entity', 'entity_id', 'detail'],
@@ -51,12 +57,17 @@ var HEADERS = {
  * format '@' by applyTextFormat_, and rowFrom_ writes them as String().
  */
 var TEXT_COLS = {
-  REPORTS: ['report_id', 'report_no', 'company_id', 'rfi_id', 'rfi_no', 'folder_id', 'pdf_file_id', 'qr_token'],
+  REPORTS: ['report_id', 'report_no', 'company_id', 'rfi_id', 'rfi_no', 'folder_id', 'pdf_file_id', 'qr_token',
+    'station_kp', 'system_package', 'discipline', 'title', 'remarks', 'updated_at'],
+  REPORT_SIGNERS: ['rs_id', 'report_id', 'user_id', 'added_by'],
+  WATCHERS: ['watch_id', 'user_id', 'scope_value', 'created_by'],
+  REPORT_NOS: ['report_no', 'report_id', 'issued_by'],
+  MASTER_LOC: ['loc_code'],
   PHOTOS: ['photo_id', 'report_id', 'file_id', 'thumb_file_id'],
   SIGNATURES: ['sig_id', 'report_id', 'user_id', 'sig_file_id'],
   RFI: ['rfi_id', 'rfi_no', 'image_file_id'],
   USERS: ['user_id', 'line_user_id', 'phone', 'company_id'],
-  COMPANIES: ['company_id'],
+  COMPANIES: ['company_id', 'company_name', 'short_code'],
   SESSIONS: ['session_id', 'user_id'],
   COUNTERS: ['counter_key'],
   NOTIFY_LOG: ['notify_id', 'report_id'],

@@ -1,15 +1,17 @@
 // ═══════════════════════════════════════════════════════
 // FILE    : Notify.gs
 // PROJECT : PhotoRpt — GAS Backend
-// REV     : 01
-// DATE    : 06/12/2026 08:11
+// REV     : 02
+// DATE    : 07/12/2026 09:00
 // AUTHOR  : tp
-// SUMMARY : Admin alerts over the Telegram Bot API. Every attempt (sent,
+// SUMMARY : Admin alerts over the Telegram Bot API; user notices by LINE push
+//           + email (notifyUser_). Every attempt (sent,
 //           failed or skipped) writes one NOTIFY_LOG row. Never throws.
 //           The bot token is never logged.
 // ───────────────────────────────────────────────────────
 // REVISION HISTORY:
 // Rev 01 | 06/12/2026 08:11 | Initial creation: adminTelegram_
+// Rev 02 | 07/12/2026 09:00 | T11: notifyUser_ (LINE push + email to one user)
 // ═══════════════════════════════════════════════════════
 
 /**
@@ -35,6 +37,56 @@ function adminTelegram_(event, text) {
     lastError = (e && e.name) || 'Error';
   }
   logNotify_('telegram', 'admin', event, text, status, lastError);
+}
+
+/**
+ * notifyUser_(user, event, subject, text) — user = USERS row object.
+ * LINE push when line_friend, email when there is an address; one NOTIFY_LOG
+ * row per channel. Never throws. Call outside the lock, after the save.
+ * The app link goes on the message only, never into NOTIFY_LOG.
+ */
+function notifyUser_(user, event, subject, text) {
+  try {
+    var link = prop_('EXEC_URL');
+    var body = String(text) + (link ? '\n' + link : '');
+    var res = linePush_(user, body);
+    logNotify_('line', user.user_id, event, text, res.status, res.error);
+    var to = unq_(user.email);
+    if (to) {
+      res = sendMail_(to, '[PhotoRpt] ' + subject, body);
+      logNotify_('email', user.user_id, event, text, res.status, res.error);
+    }
+  } catch (e) {
+    console.error('notifyUser_ failed: ' + event + ' ' + (e && e.name));
+  }
+}
+
+/** {status, error}. error = HTTP status or error name only. */
+function linePush_(user, body) {
+  try {
+    if (String(user.line_friend).toUpperCase() !== 'TRUE' || !user.line_user_id) return { status: 'SKIPPED_NOT_FRIEND', error: '' };
+    var token = prop_('LINE_MSG_TOKEN');
+    if (!token) return { status: 'SKIPPED_NO_CONFIG', error: '' };
+    var r = UrlFetchApp.fetch('https://api.line.me/v2/bot/message/push', {
+      method: 'post', contentType: 'application/json', headers: { Authorization: 'Bearer ' + token },
+      payload: JSON.stringify({ to: String(user.line_user_id), messages: [{ type: 'text', text: body }] }),
+      muteHttpExceptions: true
+    });
+    var code = r.getResponseCode();
+    return code === 200 ? { status: 'SENT', error: '' } : { status: 'FAILED', error: 'http ' + code };
+  } catch (e) {
+    return { status: 'FAILED', error: (e && e.name) || 'Error' };
+  }
+}
+
+function sendMail_(to, subject, body) {
+  try {
+    if (MailApp.getRemainingDailyQuota() < 1) return { status: 'QUOTA_DEFERRED', error: '' };
+    MailApp.sendEmail(to, subject, body);
+    return { status: 'SENT', error: '' };
+  } catch (e) {
+    return { status: 'FAILED', error: (e && e.name) || 'Error' };
+  }
 }
 
 /** One NOTIFY_LOG row. Never throws. */

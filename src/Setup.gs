@@ -1,8 +1,8 @@
 // ═══════════════════════════════════════════════════════
 // FILE    : Setup.gs
 // PROJECT : PhotoRpt — GAS Backend
-// REV     : 04
-// DATE    : 06/12/2026 12:00
+// REV     : 05
+// DATE    : 07/12/2026 09:30
 // AUTHOR  : tp
 // SUMMARY : runSetup() — idempotent bootstrap (gas-spec v0.2 §3). Run from
 //           the Apps Script editor only (grants scopes). Safe to re-run: never
@@ -16,6 +16,7 @@
 //        |                  | the script lock; text format on existing tabs
 // Rev 03 | 06/12/2026 08:17 | Lock wait 30 s -> 10 s (gas-spec rule)
 // Rev 04 | 06/12/2026 12:00 | T6: seed COMPANIES (Sinopec/PTT/WTL) when it has no data rows
+// Rev 05 | 07/12/2026 09:30 | T12: seed MASTER_LOC / MASTER_PKG when empty (Masters.gs)
 // ═══════════════════════════════════════════════════════
 
 /* Drive tree (spec §5.1): [propertyKey, folderName, parentPropertyKey|null] */
@@ -116,6 +117,9 @@ function setup_() {
     cos.getRange(2, 1, srows.length, srows[0].length).setValues(srows);
     log.push('COMPANIES seeded ' + srows.length);
   }
+
+  /* 3c. Masters seed (each only while its tab has no data rows) */
+  seedMasters_(ss, log);
 
   /* 4. Triggers (by handler name, never duplicated) */
   var existing = {}, trg = ScriptApp.getProjectTriggers();

@@ -1,8 +1,8 @@
 // ═══════════════════════════════════════════════════════
 // FILE    : Config.gs
 // PROJECT : PhotoRpt — GAS Backend
-// REV     : 02
-// DATE    : 06/12/2026 12:00
+// REV     : 03
+// DATE    : 07/12/2026 09:00
 // AUTHOR  : tp
 // SUMMARY : Script Properties (secrets + IDs) and CONFIG-sheet tunables,
 //           both memoized per execution. db_() = the PhotoRpt-DB handle.
@@ -10,6 +10,7 @@
 // REVISION HISTORY:
 // Rev 01 | 06/12/2026 08:20 | Initial creation
 // Rev 02 | 06/12/2026 12:00 | T6: GOOGLE_CLIENT_ID/SECRET removed from MANUAL_PROPS
+// Rev 03 | 07/12/2026 09:00 | T11: CONFIG defaults photo_max_px, photo_jpeg_q (D38)
 // ═══════════════════════════════════════════════════════
 
 /* Script Properties set by tp by hand (never by code). Setup reports any that are empty. */
@@ -25,7 +26,9 @@ var CONFIG_DEFAULTS = [
   ['gps_accuracy_flag_m', '50', 'accuracy_m above this → flag low_gps_accuracy'],
   ['clock_skew_flag_s', '300', '|device − server| above this → flag clock_skew'],
   ['rfi_no_regex', '', 'Blank = accept any RFI number (Q1 pending)'],
-  ['gemini_daily_ceiling_usd', '1', 'OCR spend ceiling per day']
+  ['gemini_daily_ceiling_usd', '1', 'OCR spend ceiling per day'],
+  ['photo_max_px', '1280', 'Photo long edge before upload (D38)'],
+  ['photo_jpeg_q', '0.7', 'Photo JPEG quality before upload (D38)']
 ];
 
 function props_() {

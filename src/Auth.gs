@@ -1,8 +1,8 @@
 // ═══════════════════════════════════════════════════════
 // FILE    : Auth.gs
 // PROJECT : PhotoRpt — GAS Backend
-// REV     : 04
-// DATE    : 06/12/2026 13:00
+// REV     : 05
+// DATE    : 07/12/2026 09:00
 // AUTHOR  : tp
 // SUMMARY : LINE OAuth code flow (callback = EXEC_URL, spec v0.4 §4.1),
 //           single-use state/nonce in CacheService, LINE friendship status,
@@ -18,6 +18,7 @@
 //        |                  | auto-promote removed; new users NEW; companyList, userRegister,
 //        |                  | bootstrapAdmin added; publicUser_ per contract; deleted users blocked
 // Rev 04 | 06/12/2026 13:00 | userRegister: +66XXXXXXXXX normalized to 0XXXXXXXXX on save
+// Rev 05 | 07/12/2026 09:00 | T11: email/phone rules split out (cleanEmail_, cleanPhone_) for userUpdate
 // ═══════════════════════════════════════════════════════
 
 var STATE_TTL_S = 600;          /* login must finish within 10 min (spec §4.1) */
@@ -251,16 +252,34 @@ function userRegister(token, data) {
   return res;
 }
 
+/** Required, trimmed text field of at most max chars (0 = no limit), else Invalid(key). */
+function reqText_(d, key, max) {
+  var raw = d[key];
+  if (typeof raw !== 'string' && typeof raw !== 'number') throw err_('Invalid', key);
+  var s = String(raw).trim();
+  if (!s || (max && s.length > max)) throw err_('Invalid', key);
+  return s;
+}
+
+/** Lower-cased address, else Invalid(email). */
+function cleanEmail_(s) {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)) throw err_('Invalid', 'email');
+  return s.toLowerCase();
+}
+
+/** Phone stored as 0XXXXXXXXX, else Invalid(phone). */
+function cleanPhone_(s) {
+  var p = s.replace(/[\s\-]/g, '');
+  if (!/^0\d{9}$/.test(p) && !/^\+66\d{9}$/.test(p)) throw err_('Invalid', 'phone');
+  return p.charAt(0) === '+' ? '0' + p.slice(3) : p;
+}
+
 /** Trim + validate the register form; returns clean fields (+ company_name) or throws Invalid(field). */
 function validateRegister_(d) {
   var order = ['full_name', 'position', 'party', 'company_id', 'email', 'phone'], f = {}, k;
   for (var i = 0; i < order.length; i++) {
     k = order[i];
-    var raw = d[k];
-    if (typeof raw !== 'string' && typeof raw !== 'number') throw err_('Invalid', k);
-    f[k] = String(raw).trim();
-    if (!f[k]) throw err_('Invalid', k);
-    if ((k === 'full_name' || k === 'position') && f[k].length > 100) throw err_('Invalid', k);
+    f[k] = reqText_(d, k, (k === 'full_name' || k === 'position') ? 100 : 0);
     if (k === 'party' && !PARTY_ROLE.hasOwnProperty(f.party)) throw err_('Invalid', k);
     if (k === 'company_id') {
       var t = readTab_('COMPANIES'), C = COL_('COMPANIES'), j = findRow_(t.values, C.company_id, f.company_id), r = j === -1 ? null : t.values[j];
@@ -268,15 +287,8 @@ function validateRegister_(d) {
         String(r[C.party]) !== PARTY_ROLE[f.party]) throw err_('Invalid', k);
       f.company_name = String(r[C.company_name]);
     }
-    if (k === 'email') {
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email)) throw err_('Invalid', k);
-      f.email = f.email.toLowerCase();
-    }
-    if (k === 'phone') {
-      f.phone = f.phone.replace(/[\s\-]/g, '');
-      if (!/^0\d{9}$/.test(f.phone) && !/^\+66\d{9}$/.test(f.phone)) throw err_('Invalid', k);
-      if (f.phone.charAt(0) === '+') f.phone = '0' + f.phone.slice(3);   /* always stored as 0XXXXXXXXX */
-    }
+    if (k === 'email') f.email = cleanEmail_(f.email);
+    if (k === 'phone') f.phone = cleanPhone_(f.phone);
   }
   return f;
 }

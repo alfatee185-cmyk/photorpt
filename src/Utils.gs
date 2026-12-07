@@ -1,8 +1,8 @@
 // ═══════════════════════════════════════════════════════
 // FILE    : Utils.gs
 // PROJECT : PhotoRpt — GAS Backend
-// REV     : 04
-// DATE    : 06/12/2026 12:00
+// REV     : 05
+// DATE    : 07/12/2026 09:00
 // AUTHOR  : tp
 // SUMMARY : Shared helpers: named errors, {ok,data}/{ok:false,err} envelope,
 //           api_() endpoint wrapper, lock, ids, time, hashing, batch row I/O,
@@ -14,6 +14,7 @@
 //        |                  | locks itself; rowFrom_ guards against formula injection
 // Rev 03 | 06/12/2026 08:15 | rowFrom_ writes TEXT_COLS as String(); appendRows_ grows the grid
 // Rev 04 | 06/12/2026 12:00 | T6: Invalid in PUBLIC_ERRORS; fail_ returns detail for Invalid only
+// Rev 05 | 07/12/2026 09:00 | T11: isoStr_ (cell value -> text, whether Sheets kept it or made a Date)
 // ═══════════════════════════════════════════════════════
 
 /* Error names the client may see. Anything else is reported as ServerError. */
@@ -84,6 +85,12 @@ function randHex_(nBytes) {
 /** ISO-8601 in Asia/Bangkok with offset, e.g. 2026-12-06T08:20:00+07:00 */
 function nowIso_(d) {
   return Utilities.formatDate(d || new Date(), 'Asia/Bangkok', "yyyy-MM-dd'T'HH:mm:ssXXX");
+}
+
+/** Timestamp cell -> string, whether Sheets kept the text or turned it into a Date. */
+function isoStr_(v) {
+  if (v instanceof Date) return nowIso_(v);
+  return v == null ? '' : String(v);
 }
 
 function bytesToHex_(bytes) {
