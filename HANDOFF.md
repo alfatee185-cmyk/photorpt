@@ -1,10 +1,10 @@
 # HANDOFF.md — PhotoRpt pending work
 
-Items are removed once resolved (history lives in `docs/working-logs/`). Current log: `docs/working-logs/2026-12-07-day2-spec-device-gate.md`. Live: @4, spec v0.7, plan v0.6.
+Items are removed once resolved (history lives in `docs/working-logs/`). Current log: `docs/working-logs/2026-12-07-day2-spec-device-gate.md`. Live: @5, spec v0.7, plan v0.6.
 
 ## Needs Implementation — team
 
-- [ ] Tue 8 build (plan v0.6): capture, upload queue, report detail, RFI, signer picking. Main writes the Day 3 contract first. Mon 7 build is done and live @4.
+- [ ] Wed 9 build (plan v0.6): submit, signatures, one-time-code reopen, QR, review. Main writes the Day 4 contract first. Tue 8 build is done and live @5 (7 Dec).
 - [ ] Thu 10: retry trigger for `QUOTA_DEFERRED` / failed notices.
 
 ## tp setup (NO GCP since v0.4)
@@ -18,6 +18,9 @@ Items are removed once resolved (history lives in `docs/working-logs/`). Current
 - [ ] Live-only checks: runSetup + bootstrapAdmin refused for anonymous callers; a LINE name starting with `=` stays text; an `= + - @` string in an '@' column doesn't keep a visible apostrophe
 - [ ] Deferred by tp 2026-12-07 (no second LINE account for now): live register → approve / reject → LINE + email, and live report create / edit / renumber as a VENDOR. Until then these are tested offline only. Must be done before the pilot; the Wed 9 three-party run needs 3 accounts.
 - [ ] Register → PENDING → Telegram admin notice; NEW/PENDING user calling a non-register RPC → `NotActive`
+
+- [ ] @5: tp runs `runSetup` BEFORE the first photo (text format for PHOTOS / RFI columns). Then `docs/qa/day3-device-checklist.md`. Live-only: upload time, one photos/ and one thumbs/ folder per report, waiting photos surviving a closed LINE (Part C), real size and print quality (D38). Real signer picking (E5) and Android (G) before the pilot.
+- [ ] Day 3 device test (tp, 7 Dec): tp uses their own account. In USERS, set tp's row to role `VENDOR`, party `VENDOR`, company_id = TestVendor's, and **change all three back after the test** (note the old values first; no ADMIN exists meanwhile).
 
 ## Needs Decision — tp
 
