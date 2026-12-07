@@ -61,13 +61,13 @@ extra_steps:          node --check on src/*.gs before commit
 
 _Overwritten in place at each `done`._
 
-- **Date:** 2026-12-06 (Day 1, Sun 6), session 03
-- **Phase:** Spec **v0.4**. **LIVE**: setup complete, `?page=ping` 200 ok:true. tp = ADMIN (bootstrapAdmin). qa live `verify_day1.py` 28/28 PASS. Next: tp device gate, then plan v0.4 (needs Q5).
+- **Date:** 2026-12-07 (Day 2, Mon 7), session 04
+- **Phase:** Spec **v0.7**, plan **v0.6**. Mon 7 build is **LIVE @4** (users, companies, masters, report drafts + numbering). tp = the only user, ADMIN. Next: Tue 8 build (capture, RFI, signers). Before the pilot: Android test + a second LINE account for vendor flows.
 - **Drive:** everything under `My Drive/5TP2C/PhotoRpt/` (Apps Script, Handoff folder, `_system/PhotoRpt-DB`, `reports`, `_rfi`). Script Property `ROOT_FOLDER_ID` points there; code uses IDs only, so moving the folder needs no change.
-- **Apps Script:** project "PhotoRpt" (tp's account, D17 pilot). One pinned deployment at **@3** ("v0.4 LINE-only 0fe5d1c"). ID/URL only in `.env` (`PHOTORPT_DEPLOYMENT_ID`, `PHOTORPT_EXEC_URL`). `clasp logs` unavailable (use the editor's Executions page).
+- **Apps Script:** project "PhotoRpt" (tp's account, D17 pilot). One pinned deployment at **@4** ("Day 2 admin+reports"). ID/URL only in `.env` (`PHOTORPT_DEPLOYMENT_ID`, `PHOTORPT_EXEC_URL`). `clasp logs` unavailable (use the editor's Executions page).
 - **LINE:** provider `PhotoRpt`; OA `5tp.photo-rpt` (Messaging API, no webhook, Chat off); Login channel `PhotoRpt Login` Published, callback = EXEC_URL.
-- **DB:** COMPANIES = Sinopec, PTT, WTL + `TestVendor` (VENDOR). Telegram/Gemini props empty (notify → SKIPPED_NO_CONFIG).
-- **Code:** 15 files in `src/` (unchanged since @3).
-- **Tests:** `node tools/es5check.js`, `node tests/verify_backend.js` (~160), `tests/verify_client.py` (107), `tests/verify_day1.py` (live, 28/28).
-- **Contracts:** `docs/contracts/day1-interface.md` REV 04.
-- **Day 1 gate:** automated live PASS; device gate (tp) not started.
+- **DB:** 18 tabs. MASTER_LOC 38, MASTER_PKG 283. COMPANIES = Sinopec, PTT, WTL, `TestVendor`, `QA Vendor` (test). Telegram/Gemini props empty (Telegram notices → SKIPPED_NO_CONFIG).
+- **Camera:** the Apps Script page blocks `getUserMedia`; use `<input capture>` on phone/tablet only (D40).
+- **Code:** 20 files in `src/`.
+- **Tests:** `node tools/es5check.js`; `tests/verify_backend.js` (159), `verify_day2_backend.js` (366), `verify_client.py` (109), `verify_day2_client.py` (182); live: `verify_day1.py` (28).
+- **Contracts:** `docs/contracts/day1-interface.md` REV 04 + `day2-interface.md` REV 03.

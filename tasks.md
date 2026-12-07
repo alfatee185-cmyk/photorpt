@@ -37,4 +37,4 @@ Contract: `docs/contracts/day2-interface.md` REV 03. Spec v0.7, plan v0.6.
 | T13 | front | Home by role, Users, Companies | src/*.html | [x] qa PASS (offline), live @4 |
 | T14 | front | New/Edit report, Reports list, Detail | src/*.html | [x] qa PASS (offline), live @4 |
 | T15 | qa | Tests from the contract; review T11–T14 | tests/*, docs/qa/* | [x] 366 + 159 backend, 182 + 109 client, 0 FAIL |
-| T16 | main | Push, pinned deploy, ping; tp runs `runSetup`; live checks | — | [~] deployed @4 08:11, ping OK; waits for tp runSetup + checklist A, D |
+| T16 | main | Push, pinned deploy, ping; tp runs `runSetup`; live checks | — | [x] deployed @4, runSetup done, A4 + A5 PASS; rest of the checklist in HANDOFF |

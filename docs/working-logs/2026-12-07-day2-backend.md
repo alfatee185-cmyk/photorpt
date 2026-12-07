@@ -7,7 +7,7 @@ topic: day2-backend
 system: claude-code
 status: done
 linked: []
-impl-ref: git:pending
+impl-ref: git:a93e09f
 ---
 
 # Day 2 backend: admin, masters, reports (T11, T12)
@@ -59,7 +59,7 @@ The app needed admin approval of users, company maintenance, user notices, locat
 - [x] T12: `Masters.gs@01` (seed, `masterList`, `discCode_`), `Reports.gs@02` (report RPCs, `normLoc_`, numbering, folders), `Setup.gs@05` (seeds masters)
 - [x] Fix before deploy (qa LOW, ordered by main): COMPANIES `company_name` / `short_code` added to TEXT_COLS in `SheetConfig.gs@06`
 - `appsscript.json` unchanged
-- Commit: `git:pending`
+- Commit: `git:a93e09f`
 
 Seed: MASTER_LOC 38 rows (H1–H5, BV5.8–BV5.20, RA6MX, S01–S19); MASTER_PKG 283 rows, 10 package + discipline pairs, from SiteLog `WORK_TAXONOMY_SEED_ROWS` with phases merged.
 
@@ -77,7 +77,7 @@ Number codes: Pipeline PIP, CP/AC CPA, Civil CIV, Mechanical & Piping MEC, Elect
 
 ## Next Steps
 
-- [ ] After the push, tp runs `runSetup` (new tabs, CONFIG keys, master seed), then live checks (T16)
+- [x] After the push, tp runs `runSetup` (new tabs, CONFIG keys, master seed), done 7 Dec @4; live report checks wait for a second LINE account (HANDOFF)
 - [ ] tp: confirm `system_package` = SiteLog work group
 - [ ] tp: fill `kp_m` for BV, S and RA6MX, and lat/lon, in MASTER_LOC (not stated in the source repo files)
 - [ ] tp: check MASTER_PKG against SiteLog's live taxonomy sheet (seeded from its code)
