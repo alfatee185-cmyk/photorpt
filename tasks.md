@@ -50,4 +50,4 @@ Contract: `docs/contracts/day3-interface.md` REV 02. Spec v0.7, plan v0.6.
 | T19 | front | Upload queue + capture view; rpc options | src/*.html | [x] qa PASS (offline), live @5 |
 | T20 | front | Report detail: photo grid, RFI, signers | src/*.html | [x] main review + 277 client tests PASS (offline), live @5 |
 | T21 | qa | Tests from the contract; Day 3 device checklist; review T18–T20 | tests/*, docs/qa/* | [x] 329 backend + 277 client; T18, T19 PASS by qa, T20 reviewed by main |
-| T22 | main | Push, pinned deploy, ping; tp runs `runSetup`; device gate | — | [~] deployed @5, 17:18; tp: runSetup + device gate pending |
+| T22 | main | Push, pinned deploy, ping; tp runs `runSetup`; device gate | — | [~] deployed @5, runSetup done; device gate: A PASS, B to redo, C FAIL, D–H open |

@@ -8,3 +8,6 @@ One file per topic, updated in place across sessions. Template: [_template.md](_
 | 2026-12-06 | Spec v0.4: LINE-only login, registration, named signers, watchers | [2026-12-06-v04-line-registration.md](2026-12-06-v04-line-registration.md) | done; remaining checks in HANDOFF |
 | 2026-12-07 | Day 2: spec v0.5–v0.7, device gate, screens, deploy @4 | [2026-12-07-day2-spec-device-gate.md](2026-12-07-day2-spec-device-gate.md) | done; remaining checks in HANDOFF |
 | 2026-12-07 | Day 2 backend: admin, notifications, masters, reports | [2026-12-07-day2-backend.md](2026-12-07-day2-backend.md) | done offline + deployed @4; live report checks pending (HANDOFF) |
+| 2026-12-07 | Day 3: contract, deploy @5, device gate | [2026-12-07-day3-device-gate.md](2026-12-07-day3-device-gate.md) | in progress: Part C FAIL (waiting photos lost when LINE closes), tests + decision in HANDOFF |
+| 2026-12-07 | Day 3 backend: photos, RFI, signers | [2026-12-07-day3-backend.md](2026-12-07-day3-backend.md) | done, live @5; remaining live checks in HANDOFF |
+| 2026-12-07 | Day 3 client: capture, upload queue, report detail | [2026-12-07-day3-client.md](2026-12-07-day3-client.md) | done, live @5; queue storage problem in the device-gate log |

@@ -61,13 +61,13 @@ extra_steps:          node --check on src/*.gs before commit
 
 _Overwritten in place at each `done`._
 
-- **Date:** 2026-12-07 (Day 2, Mon 7), session 04
-- **Phase:** Spec **v0.7**, plan **v0.6**. Mon 7 build is **LIVE @4** (users, companies, masters, report drafts + numbering). tp = the only user, ADMIN. Next: Tue 8 build (capture, RFI, signers). Before the pilot: Android test + a second LINE account for vendor flows.
+- **Date:** 2026-12-07 (Mon 7), session 05
+- **Phase:** Spec **v0.7**, plan **v0.6**. Tue 8 build is **LIVE @5** (capture, upload queue, photos, RFI, signer picking). Device gate open: **photos waiting to upload are lost when LINE is fully closed** (HANDOFF: two tests, then tp decides the fix). tp = the only user, switched to VENDOR for testing; must go back to ADMIN. Next: that fix, then the Wed 9 build. Before the pilot: Android test + more LINE accounts.
 - **Drive:** everything under `My Drive/5TP2C/PhotoRpt/` (Apps Script, Handoff folder, `_system/PhotoRpt-DB`, `reports`, `_rfi`). Script Property `ROOT_FOLDER_ID` points there; code uses IDs only, so moving the folder needs no change.
-- **Apps Script:** project "PhotoRpt" (tp's account, D17 pilot). One pinned deployment at **@4** ("Day 2 admin+reports"). ID/URL only in `.env` (`PHOTORPT_DEPLOYMENT_ID`, `PHOTORPT_EXEC_URL`). `clasp logs` unavailable (use the editor's Executions page).
+- **Apps Script:** project "PhotoRpt" (tp's account, D17 pilot). One pinned deployment at **@5** ("Day 3 capture+RFI+signers"). ID/URL only in `.env` (`PHOTORPT_DEPLOYMENT_ID`, `PHOTORPT_EXEC_URL`). `clasp logs` unavailable (use the editor's Executions page).
 - **LINE:** provider `PhotoRpt`; OA `5tp.photo-rpt` (Messaging API, no webhook, Chat off); Login channel `PhotoRpt Login` Published, callback = EXEC_URL.
 - **DB:** 18 tabs. MASTER_LOC 38, MASTER_PKG 283. COMPANIES = Sinopec, PTT, WTL, `TestVendor`, `QA Vendor` (test). Telegram/Gemini props empty (Telegram notices → SKIPPED_NO_CONFIG).
-- **Camera:** the Apps Script page blocks `getUserMedia`; use `<input capture>` on phone/tablet only (D40).
-- **Code:** 20 files in `src/`.
-- **Tests:** `node tools/es5check.js`; `tests/verify_backend.js` (159), `verify_day2_backend.js` (366), `verify_client.py` (109), `verify_day2_client.py` (182); live: `verify_day1.py` (28).
-- **Contracts:** `docs/contracts/day1-interface.md` REV 04 + `day2-interface.md` REV 03.
+- **Camera:** the Apps Script page blocks `getUserMedia`; use `<input capture>` on phone/tablet only (D40). Works on iPhone in LINE.
+- **Code:** 26 files in `src/`.
+- **Tests:** `node tools/es5check.js`; `tests/verify_backend.js` (159), `verify_day2_backend.js` (366), `verify_day3_backend.js` (329), `verify_client.py` (112), `verify_day2_client.py` (191), `verify_day3_client.py` (277); live: `verify_day1.py` (28).
+- **Contracts:** `docs/contracts/day1-interface.md` REV 04 + `day2-interface.md` REV 03 + `day3-interface.md` REV 02.

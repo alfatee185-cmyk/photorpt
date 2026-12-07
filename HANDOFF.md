@@ -1,10 +1,11 @@
 # HANDOFF.md — PhotoRpt pending work
 
-Items are removed once resolved (history lives in `docs/working-logs/`). Current log: `docs/working-logs/2026-12-07-day2-spec-device-gate.md`. Live: @5, spec v0.7, plan v0.6.
+Items are removed once resolved (history lives in `docs/working-logs/`). Current log: `docs/working-logs/2026-12-07-day3-device-gate.md`. Live: @5, spec v0.7, plan v0.6.
 
 ## Needs Implementation — team
 
 - [ ] Wed 9 build (plan v0.6): submit, signatures, one-time-code reopen, QR, review. Main writes the Day 4 contract first. Tue 8 build is done and live @5 (7 Dec).
+- [ ] Client: a lost connection shows "Something went wrong on the server"; give it its own text. Do it together with the warning fix.
 - [ ] Thu 10: retry trigger for `QUOTA_DEFERRED` / failed notices.
 
 ## tp setup (NO GCP since v0.4)
@@ -19,10 +20,18 @@ Items are removed once resolved (history lives in `docs/working-logs/`). Current
 - [ ] Deferred by tp 2026-12-07 (no second LINE account for now): live register → approve / reject → LINE + email, and live report create / edit / renumber as a VENDOR. Until then these are tested offline only. Must be done before the pilot; the Wed 9 three-party run needs 3 accounts.
 - [ ] Register → PENDING → Telegram admin notice; NEW/PENDING user calling a non-register RPC → `NotActive`
 
-- [ ] @5: tp runs `runSetup` BEFORE the first photo (text format for PHOTOS / RFI columns). Then `docs/qa/day3-device-checklist.md`. Live-only: upload time, one photos/ and one thumbs/ folder per report, waiting photos surviving a closed LINE (Part C), real size and print quality (D38). Real signer picking (E5) and Android (G) before the pilot.
-- [ ] Day 3 device test (tp, 7 Dec): tp uses their own account. In USERS, set tp's row to role `VENDOR`, party `VENDOR`, company_id = TestVendor's, and **change all three back after the test** (note the old values first; no ADMIN exists meanwhile).
+### Day 3 device gate (log day3-device-gate) — start here next session
+
+- [ ] **tp's USERS row is still VENDOR / TestVendor (as of 7 Dec 17:46), so the app has no ADMIN.** Put the old role (ADMIN), party and company_id (PTT's) back after testing.
+- [ ] **Part C FAIL:** 2 waiting photos were lost when LINE was fully closed; the saved login was gone too (new login 17:45:15), so the page's storage was probably cleared. Two tests, in Airplane mode with Wi-Fi off, 1 photo showing "Waiting": (1) close only the page with ×, LINE still running; (2) Safari, swipe it away. For each: did the photo arrive, was a new login needed?
+- [ ] Redo Part B in Airplane mode with Wi-Fi off (on 7 Dec the phone was really online). Then Parts D, E, F, H (H = print quality, D38).
+- [ ] Live: only one photos/ and one thumbs/ folder per report; two uploads at once; speed of a full reportGet and of 6 thumbs. Upload itself is about 3 s.
+- [ ] One "server error" seen by tp between Parts A and C, cause unknown. If it comes back: what was tapped, was the phone online, any Failed row in Executions?
+- [ ] Before the pilot: real signer picking (E5), Android (Part G).
 
 ## Needs Decision — tp
+
+- [ ] **Fix for lost waiting photos** (after the two tests): always-on warning "Don't close LINE until all photos are uploaded" (small; main suggests doing it first), and / or a capture page on our own web address (changes D2, risks Fri 11). Depends on how often vendors work with no signal.
 
 - [ ] Q1–Q4 (OPEN_QUESTIONS): RFI sample, owner account D17, logos/project/contract no., pilot participants
 

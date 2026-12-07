@@ -7,7 +7,7 @@ topic: day3-backend
 system: claude-code
 status: done
 linked: []
-impl-ref: git:HASH
+impl-ref: git:5993333
 ---
 
 # Day 3 backend: photos, RFI, signers (T18)
@@ -58,7 +58,7 @@ A draft report needed photos (upload, caption, order, delete, view), an RFI link
 - [x] `src/Signers.gs` (new, REV 01): signerCandidates, reportSignersSet
 - [x] `src/Reports.gs` REV 03: rfi_id, rfi_no, lat, lon; reportGet photos / rfi / signers / limits; list search matches rfi_no
 - [x] `src/SheetConfig.gs` REV 07: PHOTOS and RFI text columns
-- Commit: `git:HASH`
+- Commit: `git:5993333`
 
 ---
 
@@ -73,8 +73,8 @@ The tests use in-memory fakes. Nothing here has run on live Sheets or Drive.
 
 ## Next Steps
 
-- [ ] Push and deploy to the pinned deployment (T22, main)
-- [ ] tp runs `runSetup` after the deploy and before the first upload (text format for the new PHOTOS / RFI columns)
+- [x] Push and deploy to the pinned deployment: @5, 7 Dec 17:18
+- [x] tp runs `runSetup` after the deploy and before the first upload (text format for the new PHOTOS / RFI columns)
 - [ ] Live Drive: upload, retry, thumbs, full-size view; only one `photos/` and one `thumbs/` folder per report
 - [ ] Live lock: two uploads at once give two rows with different seq and no `Busy` that stays
 - [ ] Live speed: time one upload, reportGet with a full report, and a 6-thumb call
@@ -92,3 +92,4 @@ The tests use in-memory fakes. Nothing here has run on live Sheets or Drive.
 | Date | Change |
 |------|--------|
 | 2026-12-07 | Initial |
+| 2026-12-07 | Deployed @5; live results in the day3-device-gate log |
