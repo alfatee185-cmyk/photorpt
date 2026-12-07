@@ -8,8 +8,8 @@ Read `RULE.md` first, every session.
 
 | What | Where |
 |---|---|
-| Requirements & architecture (**source of truth**) | `docs/specs/photorpt-spec-v0.4.md` (v0.3 kept for history) |
-| Day plan (pilot sprint Sun 6 → Fri 11 Dec 2026) | `docs/plans/photorpt-build-plan-v0.3.md` |
+| Requirements & architecture (**source of truth**) | `docs/specs/photorpt-spec-v0.7.md` (older versions kept for history) |
+| Day plan (pilot sprint Sun 6 → Fri 11 Dec 2026) | `docs/plans/photorpt-build-plan-v0.6.md` (older versions kept for history) |
 | GAS conventions (current) | `docs/specs/gas-spec-from-sitelog-v0.2.md` (v0.1 kept for history) |
 | Pending work | `HANDOFF.md` |
 | Questions waiting on tp | `docs/OPEN_QUESTIONS.md` |

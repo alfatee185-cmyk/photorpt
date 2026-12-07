@@ -24,3 +24,17 @@ Contract: `docs/contracts/day1-interface.md` REV 04. Spec: `docs/specs/photorpt-
 | T8 | qa | Update verify_backend.js / verify_client.py / verify_day1.py + day1 device checklist to REV 04; review T6 + T7 | tests/*, docs/qa/* | [x] delivered; PASS T6+T7 |
 | T9 | main | push + deploy pinned after T6–T8 PASS; ping | — | [~] deployed @3 (0fe5d1c) · ping 403: awaits tp runSetup |
 | T5' | tp | LINE setup + Script Properties + runSetup → register in app → `bootstrapAdmin()` in editor → Day 1 gate | — | [ ] |
+
+## Day 2 — Mon 7 Dec 2026 · session 04
+
+Contract: `docs/contracts/day2-interface.md` REV 03. Spec v0.7, plan v0.6.
+
+| ID | Owner | Task | Files | Status |
+|---|---|---|---|---|
+| T10 | main | Spec v0.5–v0.7, plan v0.4–v0.6, Day 2 contract | docs/*, CLAUDE.md, RULE.md, HANDOFF.md | [x] |
+| T11 | back | 3 new tabs, CONFIG defaults, admin RPCs, notifyUser_ | src/*.gs | [x] qa PASS (offline), live @4 |
+| T12 | back | Masters seed + masterList, reports, numbering, folders | src/*.gs | [x] qa PASS (offline), live @4 |
+| T13 | front | Home by role, Users, Companies | src/*.html | [x] qa PASS (offline), live @4 |
+| T14 | front | New/Edit report, Reports list, Detail | src/*.html | [x] qa PASS (offline), live @4 |
+| T15 | qa | Tests from the contract; review T11–T14 | tests/*, docs/qa/* | [x] 366 + 159 backend, 182 + 109 client, 0 FAIL |
+| T16 | main | Push, pinned deploy, ping; tp runs `runSetup`; live checks | — | [~] deployed @4 08:11, ping OK; waits for tp runSetup + checklist A, D |
