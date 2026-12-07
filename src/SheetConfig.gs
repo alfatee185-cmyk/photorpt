@@ -1,8 +1,8 @@
 // ═══════════════════════════════════════════════════════
 // FILE    : SheetConfig.gs
 // PROJECT : PhotoRpt — GAS Backend
-// REV     : 06
-// DATE    : 07/12/2026 11:00
+// REV     : 07
+// DATE    : 07/12/2026 17:00
 // AUTHOR  : tp
 // SUMMARY : Registry of every DB tab and its header row (spec v0.7 §5.3).
 //           Column indices are derived lazily by COL_(sheet) — never
@@ -17,6 +17,7 @@
 // Rev 04 | 07/12/2026 09:00 | T11: REPORT_SIGNERS, WATCHERS, REPORT_NOS tabs; more TEXT_COLS
 // Rev 05 | 07/12/2026 10:15 | REPORTS.updated_at is text (contract REV 03)
 // Rev 06 | 07/12/2026 11:00 | COMPANIES company_name + short_code are text ("007" stays "007")
+// Rev 07 | 07/12/2026 17:00 | T18: PHOTOS text/time columns and RFI rfi_title, confirmed_by are text
 // ═══════════════════════════════════════════════════════
 
 /* Top level holds only literals (file load order is unspecified). */
@@ -63,9 +64,10 @@ var TEXT_COLS = {
   WATCHERS: ['watch_id', 'user_id', 'scope_value', 'created_by'],
   REPORT_NOS: ['report_no', 'report_id', 'issued_by'],
   MASTER_LOC: ['loc_code'],
-  PHOTOS: ['photo_id', 'report_id', 'file_id', 'thumb_file_id'],
+  PHOTOS: ['photo_id', 'report_id', 'file_id', 'thumb_file_id', 'caption', 'captured_at_device',
+    'received_at_server', 'device_ua', 'flag_reason'],
   SIGNATURES: ['sig_id', 'report_id', 'user_id', 'sig_file_id'],
-  RFI: ['rfi_id', 'rfi_no', 'image_file_id'],
+  RFI: ['rfi_id', 'rfi_no', 'rfi_title', 'image_file_id', 'confirmed_by'],
   USERS: ['user_id', 'line_user_id', 'phone', 'company_id'],
   COMPANIES: ['company_id', 'company_name', 'short_code'],
   SESSIONS: ['session_id', 'user_id'],
