@@ -1,8 +1,8 @@
 // ═══════════════════════════════════════════════════════
 // FILE    : SheetConfig.gs
 // PROJECT : PhotoRpt — GAS Backend
-// REV     : 07
-// DATE    : 07/12/2026 17:00
+// REV     : 08
+// DATE    : 08/12/2026 09:00
 // AUTHOR  : tp
 // SUMMARY : Registry of every DB tab and its header row (spec v0.7 §5.3).
 //           Column indices are derived lazily by COL_(sheet) — never
@@ -18,6 +18,7 @@
 // Rev 05 | 07/12/2026 10:15 | REPORTS.updated_at is text (contract REV 03)
 // Rev 06 | 07/12/2026 11:00 | COMPANIES company_name + short_code are text ("007" stays "007")
 // Rev 07 | 07/12/2026 17:00 | T18: PHOTOS text/time columns and RFI rfi_title, confirmed_by are text
+// Rev 08 | 08/12/2026 09:00 | T24: REPORTS.content_hash and the SIGNATURES text / time columns are text
 // ═══════════════════════════════════════════════════════
 
 /* Top level holds only literals (file load order is unspecified). */
@@ -59,14 +60,15 @@ var HEADERS = {
  */
 var TEXT_COLS = {
   REPORTS: ['report_id', 'report_no', 'company_id', 'rfi_id', 'rfi_no', 'folder_id', 'pdf_file_id', 'qr_token',
-    'station_kp', 'system_package', 'discipline', 'title', 'remarks', 'updated_at'],
+    'station_kp', 'system_package', 'discipline', 'title', 'remarks', 'updated_at', 'content_hash'],
   REPORT_SIGNERS: ['rs_id', 'report_id', 'user_id', 'added_by'],
   WATCHERS: ['watch_id', 'user_id', 'scope_value', 'created_by'],
   REPORT_NOS: ['report_no', 'report_id', 'issued_by'],
   MASTER_LOC: ['loc_code'],
   PHOTOS: ['photo_id', 'report_id', 'file_id', 'thumb_file_id', 'caption', 'captured_at_device',
     'received_at_server', 'device_ua', 'flag_reason'],
-  SIGNATURES: ['sig_id', 'report_id', 'user_id', 'sig_file_id'],
+  SIGNATURES: ['sig_id', 'report_id', 'user_id', 'sig_file_id', 'signer_name', 'signer_position', 'company',
+    'comment', 'signed_at', 'content_hash_at_sign', 'voided_at'],
   RFI: ['rfi_id', 'rfi_no', 'rfi_title', 'image_file_id', 'confirmed_by'],
   USERS: ['user_id', 'line_user_id', 'phone', 'company_id'],
   COMPANIES: ['company_id', 'company_name', 'short_code'],

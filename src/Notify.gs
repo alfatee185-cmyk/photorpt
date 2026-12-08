@@ -1,8 +1,8 @@
 // ═══════════════════════════════════════════════════════
 // FILE    : Notify.gs
 // PROJECT : PhotoRpt — GAS Backend
-// REV     : 02
-// DATE    : 07/12/2026 09:00
+// REV     : 03
+// DATE    : 08/12/2026 09:00
 // AUTHOR  : tp
 // SUMMARY : Admin alerts over the Telegram Bot API; user notices by LINE push
 //           + email (notifyUser_). Every attempt (sent,
@@ -12,6 +12,7 @@
 // REVISION HISTORY:
 // Rev 01 | 06/12/2026 08:11 | Initial creation: adminTelegram_
 // Rev 02 | 07/12/2026 09:00 | T11: notifyUser_ (LINE push + email to one user)
+// Rev 03 | 08/12/2026 09:00 | T24: notifyUser_ takes {log_text, link} and returns true when sent
 // ═══════════════════════════════════════════════════════
 
 /**
@@ -40,25 +41,32 @@ function adminTelegram_(event, text) {
 }
 
 /**
- * notifyUser_(user, event, subject, text) — user = USERS row object.
+ * notifyUser_(user, event, subject, text, opt?) — user = USERS row object.
  * LINE push when line_friend, email when there is an address; one NOTIFY_LOG
  * row per channel. Never throws. Call outside the lock, after the save.
- * The app link goes on the message only, never into NOTIFY_LOG.
+ * opt.log_text is stored instead of text (for text that must not be kept),
+ * opt.link replaces EXEC_URL. The link goes on the message only, never into
+ * NOTIFY_LOG. Returns true when at least one channel was SENT.
  */
-function notifyUser_(user, event, subject, text) {
+function notifyUser_(user, event, subject, text, opt) {
+  var sent = false;
   try {
-    var link = prop_('EXEC_URL');
+    var o = opt || {}, kept = o.log_text === undefined ? text : o.log_text;
+    var link = o.link || prop_('EXEC_URL');
     var body = String(text) + (link ? '\n' + link : '');
     var res = linePush_(user, body);
-    logNotify_('line', user.user_id, event, text, res.status, res.error);
+    sent = res.status === 'SENT';
+    logNotify_('line', user.user_id, event, kept, res.status, res.error);
     var to = unq_(user.email);
     if (to) {
       res = sendMail_(to, '[PhotoRpt] ' + subject, body);
-      logNotify_('email', user.user_id, event, text, res.status, res.error);
+      sent = sent || res.status === 'SENT';
+      logNotify_('email', user.user_id, event, kept, res.status, res.error);
     }
   } catch (e) {
     console.error('notifyUser_ failed: ' + event + ' ' + (e && e.name));
   }
+  return sent;
 }
 
 /** {status, error}. error = HTTP status or error name only. */

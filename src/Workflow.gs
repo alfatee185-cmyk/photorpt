@@ -1,0 +1,350 @@
+// ═══════════════════════════════════════════════════════
+// FILE    : Workflow.gs
+// PROJECT : PhotoRpt — GAS Backend
+// REV     : 01
+// DATE    : 08/12/2026 09:00
+// AUTHOR  : tp
+// SUMMARY : Sign-off workflow (docs/contracts/day4-interface): reportSubmit,
+//           signSubmit, signatureImages, reportReopen, reportVoid, reportByQr;
+//           content hash (tamper evidence) and the one "Revise" step used by
+//           reject, one-time code and ADMIN reopen. The signature PNG is made
+//           outside the script lock; every status change is made under it.
+// ───────────────────────────────────────────────────────
+// REVISION HISTORY:
+// Rev 01 | 08/12/2026 09:00 | T24: initial creation
+// ═══════════════════════════════════════════════════════
+
+var SIG_B64_MAX = 200000;
+var SIGN_DECISIONS = ['ACCEPT', 'ACCEPT_COMMENT', 'REJECT'];
+
+/* ======================= content hash ======================= */
+
+/** A cell value as text, whether Sheets kept it, made a Date of it or returned the formula guard. */
+function cellText_(v) {
+  return unq_(isoStr_(v));
+}
+
+/**
+ * SHA-256 of the signed content. r = REPORTS row object and photos = livePhotos_
+ * list, both as read back from the sheet. Workflow status, signers and times are
+ * not part of it. Changing the order here invalidates every stored hash.
+ */
+function contentHash_(r, photos) {
+  var a = [cellText_(r.report_id), cellText_(r.report_no), Number(r.rev) || 0, cellText_(r.company_id),
+    cellText_(r.vendor_name), cellText_(r.station_kp), cellText_(r.system_package), cellText_(r.discipline),
+    cellText_(r.title), cellText_(r.remarks), cellText_(r.inspection_at), cellText_(r.rfi_id), cellText_(r.rfi_no)];
+  for (var i = 0; i < photos.length; i++) a.push([cellText_(photos[i].p.file_id), cellText_(photos[i].p.caption)]);
+  return sha256Hex_(JSON.stringify(a));
+}
+
+/* ======================= what reportGet shows ======================= */
+
+/** [client key, step, role] that signs a report in this status, or null. */
+function currentStep_(status) {
+  if (status === 'PENDING_SINOPEC') return SIGNER_STEPS[0];
+  if (status === 'PENDING_PTT') return SIGNER_STEPS[1];
+  return null;
+}
+
+/** Is this user a picked signer of the step (live REPORT_SIGNERS row)? */
+function isPicked_(reportId, userId, step) {
+  var rows = signerRows_(readTab_('REPORT_SIGNERS').values, reportId);
+  return rows.some(function (e) { return String(e.s.step) === step && String(e.s.user_id) === String(userId); });
+}
+
+/** Signature rows of one report, oldest first (voided ones included): [{i, g}]. */
+function signatureRows_(values, reportId) {
+  var out = [];
+  for (var i = 1; i < values.length; i++) {
+    var g = objFrom_('SIGNATURES', values[i]);
+    if (g.sig_id && String(g.report_id) === String(reportId)) out.push({ i: i, g: g });
+  }
+  return out;
+}
+
+function publicSignature_(g) {
+  return { sig_id: String(g.sig_id), rev: Number(g.rev) || 0, party: String(g.party), signer_name: cellText_(g.signer_name),
+    signer_position: cellText_(g.signer_position), company: cellText_(g.company), decision: String(g.decision),
+    comment: cellText_(g.comment), signed_at: isoStr_(g.signed_at), voided: !!isoStr_(g.voided_at) };
+}
+
+function qrUrl_(r) {
+  var base = prop_('EXEC_URL');
+  return base ? base + '?r=' + encodeURIComponent(unq_(r.report_no)) + '&q=' + encodeURIComponent(unq_(r.qr_token)) : '';
+}
+
+/** Buttons this user gets now. Every call is checked again on the server. */
+function reportCan_(user, r) {
+  var status = String(r.status), step = currentStep_(status), admin = user.role === 'ADMIN';
+  var creator = user.role === 'VENDOR' && String(r.created_by) === String(user.user_id);
+  var picks = admin || creator;
+  return {
+    submit: user.role === 'VENDOR' && status === 'DRAFT',
+    sign: !!step && user.role === step[2] && isPicked_(r.report_id, user.user_id, step[1]),
+    edit_signers_sinopec: picks && (status === 'DRAFT' || status === 'PENDING_SINOPEC'),
+    edit_signers_ptt: picks && (status === 'DRAFT' || !!step),
+    request_edit: creator && !!step,
+    reopen: admin && (!!step || status === 'COMPLETED'),
+    'void': admin && status !== 'VOID'
+  };
+}
+
+/** The full reportGet object for a report row this user may see. */
+function reportView_(user, r) {
+  var out = publicReport_(r), px = cfgNum_('photo_max_px'), q = cfgNum_('photo_jpeg_q');
+  var photos = livePhotos_(readTab_('PHOTOS').values, out.report_id);
+  out.photos = publicPhotos_(photos);
+  out.rfi = rfiRef_(out.rfi_id);
+  out.signers = reportSigners_(out.report_id);
+  out.limits = { max_photos: maxPhotos_(), photo_max_px: px > 0 ? px : 1280, photo_jpeg_q: q > 0 && q <= 1 ? q : 0.7 };
+  out.content_hash = contentHash_(r, photos);
+  out.signatures = signatureRows_(readTab_('SIGNATURES').values, out.report_id).map(function (e) { return publicSignature_(e.g); });
+  out.qr_url = qrUrl_(r);
+  out.can = reportCan_(user, r);
+  return out;
+}
+
+/** reportView_ from a fresh read. */
+function reportViewById_(user, reportId) {
+  return reportView_(user, findReport_(user, reportId).r);
+}
+
+/* ======================= status changes ======================= */
+
+/** updated_at + one setValues of the row x was read from. Caller holds the lock. */
+function saveStatus_(x) {
+  x.r.updated_at = nextStamp_(updatedAt_(x.r.updated_at));
+  writeRow_(x.sheet, x.i, rowFrom_('REPORTS', x.r));
+}
+
+/** EVENT_LOG row of a status change: from, to, rev plus extra. */
+function logStatus_(actor, action, x, from, extra) {
+  var d = { from: from, to: String(x.r.status), rev: Number(x.r.rev) || 0 };
+  for (var k in extra) if (extra.hasOwnProperty(k)) d[k] = extra[k];
+  logEvent_(actor, action, 'REPORT', x.r.report_id, d);
+}
+
+/**
+ * Back to the vendor as the next revision: all live signatures voided, edit code
+ * cancelled. submitted_at and the picked signers stay. Caller holds the lock and
+ * has just read x.
+ */
+function revise_(x, actor, action, extra) {
+  var from = String(x.r.status), t = readTab_('SIGNATURES'), C = COL_('SIGNATURES'), now = nowIso_();
+  signatureRows_(t.values, x.r.report_id).forEach(function (e) {
+    if (!isoStr_(e.g.voided_at)) t.sheet.getRange(e.i + 1, C.voided_at + 1).setValue(now);
+  });
+  x.r.rev = (Number(x.r.rev) || 0) + 1;
+  x.r.status = 'DRAFT';
+  x.r.content_hash = ''; x.r.completed_at = ''; x.r.pdf_file_id = '';
+  saveStatus_(x);
+  cancelEditCode_(x.r.report_id);
+  logStatus_(actor, action, x, from, extra);
+}
+
+/* ======================= submit + sign ======================= */
+
+/** The checked Sign data fields (not report_id / sig_id / content_hash), else Invalid(field). */
+function signInput_(d, isSubmit) {
+  var f = {};
+  f.signer_name = reqText_(d, 'signer_name', 100);
+  f.signer_position = reqText_(d, 'signer_position', 100);
+  f.decision = 'SUBMIT';
+  if (!isSubmit) {
+    if (SIGN_DECISIONS.indexOf(d.decision) === -1) throw err_('Invalid', 'decision');
+    f.decision = d.decision;
+  }
+  f.comment = optText_(d, 'comment', 1000);
+  if (!f.comment && (f.decision === 'ACCEPT_COMMENT' || f.decision === 'REJECT')) throw err_('Invalid', 'comment');
+  if (d.reviewed !== true) throw err_('Invalid', 'reviewed');
+  var s = d.png_b64;                                   /* "iVBOR" + [w-/] = bytes 89 50 4E 47 */
+  if (typeof s !== 'string' || s.length > SIG_B64_MAX || s.length % 4 !== 0 || !/^iVBOR[w-z0-9+\/]/.test(s) ||
+    !/^[A-Za-z0-9+\/]+={0,2}$/.test(s)) throw err_('Invalid', 'png_b64');
+  f.png = s;
+  var noLat = d.lat === null || d.lat === undefined, noLon = d.lon === null || d.lon === undefined;
+  if (noLat && noLon) { f.lat = ''; f.lon = ''; return f; }
+  if (typeof d.lat !== 'number' || !isFinite(d.lat) || Math.abs(d.lat) > 90) throw err_('Invalid', 'lat');
+  if (typeof d.lon !== 'number' || !isFinite(d.lon) || Math.abs(d.lon) > 180) throw err_('Invalid', 'lon');
+  f.lat = d.lat; f.lon = d.lon;
+  return f;
+}
+
+/**
+ * Who may sign now. Order: visible, sig_id already stored (a retry → {done}),
+ * report state, picked signer. The role itself is checked by api_.
+ */
+function signWho_(user, d, isSubmit) {
+  var x = findReport_(user, d.report_id), reportId = String(x.r.report_id);
+  var t = readTab_('SIGNATURES'), i = findRow_(t.values, COL_('SIGNATURES').sig_id, d.sig_id);
+  if (i !== -1) {
+    var g = objFrom_('SIGNATURES', t.values[i]);
+    if (String(g.report_id) !== reportId || String(g.user_id) !== String(user.user_id)) throw err_('Conflict', 'sig_id');
+    return { x: x, done: true };
+  }
+  if (isSubmit) {
+    if (x.r.status !== 'DRAFT') throw err_('Conflict', 'status');
+  } else {
+    var step = currentStep_(String(x.r.status));
+    if (!step || step[2] !== user.role) throw err_('Conflict', 'status');
+    if (!isPicked_(reportId, user.user_id, step[1])) throw err_('Forbidden', 'not a picked signer');
+  }
+  return { x: x, done: false };
+}
+
+/** Is the report ready, and is it still what the signer saw? Returns the hash. */
+function signContent_(user, x, d, isSubmit) {
+  var reportId = String(x.r.report_id), photos = livePhotos_(readTab_('PHOTOS').values, reportId);
+  if (isSubmit) {
+    if (!photos.length) throw err_('Invalid', 'photos');
+    if (!rfiRef_(unq_(x.r.rfi_id))) throw err_('Invalid', 'rfi');
+    var signers = reportSigners_(reportId);
+    SIGNER_STEPS.forEach(function (step) {
+      if (!signers[step[0]].some(function (s) { return s.active; })) throw err_('Invalid', step[0]);
+    });
+  }
+  var hash = contentHash_(x.r, photos);
+  if (!isSubmit && cellText_(x.r.content_hash) !== hash) {          /* someone edited the sheet */
+    logEvent_(user.user_id, 'hash_mismatch', 'REPORT', reportId, { rev: Number(x.r.rev) || 0 });
+    throw err_('Conflict', 'hash_mismatch');
+  }
+  if (d.content_hash !== hash) throw err_('Conflict', 'content_hash');
+  return hash;
+}
+
+/** Append the signature and move the report on. Caller holds the lock and has just checked x. */
+function applySignature_(user, x, d, f, hash, fileId, isSubmit) {
+  var from = String(x.r.status), step = currentStep_(from), now = nowIso_();
+  appendRows_('SIGNATURES', [rowFrom_('SIGNATURES', { sig_id: d.sig_id, report_id: x.r.report_id, rev: Number(x.r.rev) || 0,
+    party: isSubmit ? 'VENDOR' : step[1], user_id: user.user_id, signer_name: f.signer_name,
+    signer_position: f.signer_position, company: unq_(companyName_(user.company_id)), decision: f.decision,
+    comment: f.comment, sig_file_id: fileId, signed_at: now, lat: f.lat, lon: f.lon, content_hash_at_sign: hash })]);
+  var extra = { sig_id: d.sig_id, decision: f.decision };
+  if (f.decision === 'REJECT') {
+    revise_(x, user.user_id, 'report_reject', extra);
+    return;
+  }
+  if (isSubmit) {
+    x.r.status = 'PENDING_SINOPEC'; x.r.submitted_at = now; x.r.content_hash = hash;
+  } else if (from === 'PENDING_SINOPEC') {
+    x.r.status = 'PENDING_PTT';
+  } else {
+    x.r.status = 'COMPLETED'; x.r.completed_at = now;
+  }
+  saveStatus_(x);
+  cancelEditCode_(x.r.report_id);
+  logStatus_(user.user_id, isSubmit ? 'report_submit' : 'report_sign', x, from, extra);
+}
+
+/**
+ * check → PNG outside the lock → lock, check everything again, save. A refused
+ * or repeated second check trashes the new file. Returns the reportGet object.
+ */
+function sign_(user, data, isSubmit) {
+  var d = data || {}, id = d.sig_id;
+  if (typeof id !== 'string' || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) throw err_('BadRequest', 'sig_id');
+  var first = signWho_(user, d, isSubmit), reportId = String(first.x.r.report_id);
+  if (first.done) return reportView_(user, first.x.r);
+  var f = signInput_(d, isSubmit);
+  signContent_(user, first.x, d, isSubmit);
+
+  var folderId = unq_(first.x.r.folder_id);
+  if (!folderId) {
+    ensureFolder_(reportId);
+    folderId = reportFolderId_(reportId);
+    if (!folderId) throw err_('ServerError', 'no report folder');
+  }
+  var party = isSubmit ? 'VENDOR' : currentStep_(String(first.x.r.status))[1];
+  var name = party + '_R' + (Number(first.x.r.rev) || 0) + '_' + id.slice(0, 8) + '.png';
+  var files = [], stored = false;
+  try {
+    var dir = photoSubFolder_(DriveApp.getFolderById(folderId), 'signatures');
+    files.push(dir.createFile(Utilities.newBlob(Utilities.base64Decode(f.png), 'image/png', name)));
+    withLock_(function () {
+      var now = signWho_(user, d, isSubmit);
+      if (now.done) return;
+      var hash = signContent_(user, now.x, d, isSubmit);
+      var fileId = files[0].getId();
+      stored = true;                                   /* from here on the file may belong to a row */
+      applySignature_(user, now.x, d, f, hash, fileId, isSubmit);
+    });
+  } catch (e) {
+    if (!stored) trashFiles_(files);
+    throw e;
+  }
+  if (!stored) trashFiles_(files);
+  return reportViewById_(user, reportId);
+}
+
+/** reportSubmit(token, Sign data) → report. DRAFT → PENDING_SINOPEC with the vendor's signature. */
+function reportSubmit(token, data) {
+  return api_(token, ['VENDOR'], function (ctx) {
+    return sign_(ctx.user, data, true);
+  });
+}
+
+/** signSubmit(token, Sign data + decision) → report. Picked signer of the current step only. */
+function signSubmit(token, data) {
+  return api_(token, ['CONTRACTOR', 'OWNER'], function (ctx) {
+    return sign_(ctx.user, data, false);
+  });
+}
+
+/** signatureImages(token, {report_id}) → {sig_id: b64} of live signatures; unreadable ones left out. */
+function signatureImages(token, data) {
+  return api_(token, null, function (ctx) {
+    var reportId = String(findReport_(ctx.user, (data || {}).report_id).r.report_id), out = {};
+    signatureRows_(readTab_('SIGNATURES').values, reportId).forEach(function (e) {
+      if (isoStr_(e.g.voided_at)) return;
+      try { out[String(e.g.sig_id)] = fileB64_(e.g.sig_file_id); }
+      catch (e2) { console.error('signatureImages ' + e.g.sig_id + ' ' + (e2 && e2.name)); }
+    });
+    return out;
+  });
+}
+
+/* ======================= ADMIN ======================= */
+
+/** reportReopen(token, {report_id, reason}) → report. PENDING_* or COMPLETED → next revision. */
+function reportReopen(token, data) {
+  return api_(token, ['ADMIN'], function (ctx) {
+    var d = data || {};
+    var reportId = withLock_(function () {
+      var x = findReport_(ctx.user, d.report_id), status = String(x.r.status);
+      if (!currentStep_(status) && status !== 'COMPLETED') throw err_('Conflict', 'status');
+      revise_(x, ctx.user.user_id, 'report_reopen', { reason: reqText_(d, 'reason', 500) });
+      return String(x.r.report_id);
+    });
+    return reportViewById_(ctx.user, reportId);
+  });
+}
+
+/** reportVoid(token, {report_id, reason}) → report. Signatures are kept. */
+function reportVoid(token, data) {
+  return api_(token, ['ADMIN'], function (ctx) {
+    var d = data || {};
+    var reportId = withLock_(function () {
+      var x = findReport_(ctx.user, d.report_id), from = String(x.r.status);
+      if (from === 'VOID') throw err_('Conflict', 'status');
+      var reason = reqText_(d, 'reason', 500);
+      x.r.status = 'VOID';
+      saveStatus_(x);
+      cancelEditCode_(x.r.report_id);
+      logStatus_(ctx.user.user_id, 'report_void', x, from, { reason: reason });
+      return String(x.r.report_id);
+    });
+    return reportViewById_(ctx.user, reportId);
+  });
+}
+
+/* ======================= QR ======================= */
+
+/** reportByQr(token, {q}) → {report_id}. The QR only locates: the usual visibility applies. */
+function reportByQr(token, data) {
+  return api_(token, null, function (ctx) {
+    var q = (data || {}).q, t = readTab_('REPORTS');
+    var i = typeof q === 'string' ? findRow_(t.values, COL_('REPORTS').qr_token, q) : -1;
+    var r = i === -1 ? null : objFrom_('REPORTS', t.values[i]);
+    if (!r || isDeleted_(r) || !canSee_(ctx.user, r)) throw err_('NotFound', 'report');
+    return { report_id: String(r.report_id) };
+  });
+}

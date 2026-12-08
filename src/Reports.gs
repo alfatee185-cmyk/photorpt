@@ -1,8 +1,8 @@
 // ═══════════════════════════════════════════════════════
 // FILE    : Reports.gs
 // PROJECT : PhotoRpt — GAS Backend
-// REV     : 03
-// DATE    : 07/12/2026 17:00
+// REV     : 04
+// DATE    : 08/12/2026 09:00
 // AUTHOR  : tp
 // SUMMARY : Report endpoints (docs/contracts/day2-interface): reportCreate,
 //           reportUpdate, reportGet, reportList; Station/KP normalization
@@ -15,6 +15,8 @@
 //        |                  | non-UUID report_id -> BadRequest
 // Rev 03 | 07/12/2026 17:00 | T18: report object gains rfi_id, rfi_no, lat, lon; reportGet adds
 //        |                  | photos, rfi, signers, limits; reportList text matches rfi_no
+// Rev 04 | 08/12/2026 09:00 | T24: report object gains completed_at; reportGet object built by
+//        |                  | reportView_ (Workflow.gs); reportList {to_sign}
 // ═══════════════════════════════════════════════════════
 
 var REPORT_LIST_MAX = 200;
@@ -162,7 +164,7 @@ function publicReport_(r) {
     discipline: unq_(r.discipline), title: unq_(r.title), remarks: unq_(r.remarks),
     inspection_at: isoStr_(r.inspection_at), photo_count: Number(r.photo_count) || 0,
     created_by: String(r.created_by), created_by_name: userNames_()[String(r.created_by)] || '',
-    created_at: isoStr_(r.created_at), submitted_at: submitted, updated_at: updatedAt_(r.updated_at),
+    created_at: isoStr_(r.created_at), submitted_at: submitted, completed_at: isoStr_(r.completed_at), updated_at: updatedAt_(r.updated_at),
     rfi_id: unq_(r.rfi_id), rfi_no: unq_(r.rfi_no), lat: numOrNull_(r.lat), lon: numOrNull_(r.lon) };
 }
 
@@ -239,29 +241,38 @@ function reportUpdate(token, data) {
   });
 }
 
-/** reportGet(token, {report_id}) → report + photos, rfi, signers, limits. */
+/** reportGet(token, {report_id}) → report + photos, rfi, signers, limits, content_hash, signatures, qr_url, can. */
 function reportGet(token, data) {
   return api_(token, null, function (ctx) {
-    var r = findReport_(ctx.user, (data || {}).report_id).r, out = publicReport_(r);
-    var px = cfgNum_('photo_max_px'), q = cfgNum_('photo_jpeg_q');
-    out.photos = publicPhotos_(livePhotos_(readTab_('PHOTOS').values, out.report_id));
-    out.rfi = rfiRef_(out.rfi_id);
-    out.signers = reportSigners_(out.report_id);
-    out.limits = { max_photos: maxPhotos_(), photo_max_px: px > 0 ? px : 1280, photo_jpeg_q: q > 0 && q <= 1 ? q : 0.7 };
-    return out;
+    return reportViewById_(ctx.user, (data || {}).report_id);
   });
 }
 
-/** reportList(token, {status?, text?}) → newest first, at most REPORT_LIST_MAX. */
+/** report_id → true where this user is a picked signer of the step it is waiting for. */
+function toSign_(user) {
+  var out = {}, t = readTab_('REPORT_SIGNERS').values;
+  for (var i = 1; i < t.length; i++) {
+    var s = objFrom_('REPORT_SIGNERS', t[i]);
+    if (s.rs_id && !isDeleted_(s) && String(s.user_id) === String(user.user_id)) out[String(s.report_id) + '|' + s.step] = true;
+  }
+  return out;
+}
+
+/** reportList(token, {status?, text?, to_sign?}) → newest first, at most REPORT_LIST_MAX. */
 function reportList(token, data) {
   return api_(token, null, function (ctx) {
     var d = data || {}, status = d.status ? String(d.status) : '';
     var text = d.text ? String(d.text).trim().toLowerCase() : '';
+    var mine = d.to_sign === true ? toSign_(ctx.user) : null;
     var t = readTab_('REPORTS'), hits = [];
     for (var i = 1; i < t.values.length; i++) {
       var r = objFrom_('REPORTS', t.values[i]);
       if (!r.report_id || isDeleted_(r) || !canSee_(ctx.user, r)) continue;
       if (status && String(r.status) !== status) continue;
+      if (mine) {
+        var step = currentStep_(String(r.status));
+        if (!step || step[2] !== ctx.user.role || !mine[String(r.report_id) + '|' + step[1]]) continue;
+      }
       if (text) {
         var hay = [unq_(r.report_no) + (isoStr_(r.submitted_at) ? '' : '-dr'), unq_(r.title), unq_(r.station_kp), unq_(r.rfi_no)].join('\n').toLowerCase();
         if (hay.indexOf(text) === -1) continue;

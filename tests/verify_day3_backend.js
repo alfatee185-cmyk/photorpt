@@ -942,8 +942,8 @@ section('reportSignersSet', function () {
   check('re-adding after removal appends a new row', re.ok && liveRows().length === 1 && w.rows('REPORT_SIGNERS').filter(function (q) { return q.user_id === w.ct2.id; }).length >= 2);
   var seen = [w.ct2, w.ow2, w.vw, w.admin, w.vA2].every(   /* ct is disabled by now */function (u) { var q = w.get(rep, u); return q && q.signers.sinopec.length === 1; });
   check('everyone who may see the report sees the signers', seen);
-  w.set('REPORTS', 'report_id', rep.report_id, 'status', 'PENDING_SINOPEC');
-  check('not DRAFT -> Conflict for creator and ADMIN', isErr(set(w.vA, [], []), 'Conflict') && isErr(set(w.admin, [], []), 'Conflict') && liveRows().length === 1);
+  w.set('REPORTS', 'report_id', rep.report_id, 'status', 'COMPLETED');   /* Day 4: PENDING_* is now editable */
+  check('COMPLETED -> Conflict for creator and ADMIN', isErr(set(w.vA, [], []), 'Conflict') && isErr(set(w.admin, [], []), 'Conflict') && liveRows().length === 1);
   check('unknown report -> NotFound', isErr(set(w.vA, [], [], { report_id: uuid() }), 'NotFound'));
 
   var w2 = world(), rp = w2.report(), ran = false, second;
@@ -970,7 +970,9 @@ section('nothing private reaches the client', function () {
   w.rpc('reportSignersSet', w.vA.token, { report_id: rep.report_id, sinopec: [w.ct.id], ptt: [w.ow.id] });
   w.rpc('reportGet', w.ct.token, { report_id: rep.report_id });
   w.rpc('reportList', w.vA.token, {});
-  var bad = w.replies.filter(function (x) { return /DRVID|folder_id|file_id|qr_token|secret\.test|08999|Uline|line_user_id|confirmed_by|SECRET/.test(x[1]); });
+  var bad = w.replies.filter(function (x) {            /* Day 4: reportGet carries qr_url (app link + QR token), nothing else may */
+    return /DRVID|folder_id|file_id|qr_token|secret\.test|08999|Uline|line_user_id|confirmed_by|SECRET/.test(x[1].replace(/"qr_url":"[^"]*"/g, ''));
+  });
   check('no Drive id, QR token, email, phone or LINE id in ' + w.replies.length + ' replies', !bad.length, bad.length && bad[0][0] + ' ' + bad[0][1].slice(0, 250));
   var errs = w.replies.filter(function (x) { return /"ok":false/.test(x[1]) && /stack|Error:|DRVID/.test(x[1]); });
   check('errors carry no stack or ids', !errs.length, J(errs.slice(0, 1)));

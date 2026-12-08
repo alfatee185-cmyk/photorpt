@@ -1,8 +1,8 @@
 // ═══════════════════════════════════════════════════════
 // FILE    : Signers.gs
 // PROJECT : PhotoRpt — GAS Backend
-// REV     : 01
-// DATE    : 07/12/2026 17:00
+// REV     : 02
+// DATE    : 08/12/2026 09:00
 // AUTHOR  : tp
 // SUMMARY : Signer picking (docs/contracts/day3-interface): signerCandidates,
 //           reportSignersSet, and the signer lists shown by reportGet. Step
@@ -10,6 +10,8 @@
 // ───────────────────────────────────────────────────────
 // REVISION HISTORY:
 // Rev 01 | 07/12/2026 17:00 | T18: initial creation
+// Rev 02 | 08/12/2026 09:00 | T24: changes after submit (a step already signed is closed; an
+//        |                  | open step keeps at least one active signer)
 // ═══════════════════════════════════════════════════════
 
 var SIGNERS_PER_STEP = 10;
@@ -91,7 +93,9 @@ function signerIds_(d, key) {
 
 /**
  * reportSignersSet(token, {report_id, sinopec: [user_id], ptt: [user_id]}) → signers
- * Replaces both lists, writing only the difference. DRAFT only.
+ * Replaces both lists, writing only the difference. After submit the list of a
+ * step already signed must stay as stored, and an open step needs at least one
+ * active signer. COMPLETED / VOID → Conflict.
  */
 function reportSignersSet(token, data) {
   return api_(token, ['VENDOR', 'ADMIN'], function (ctx) {
@@ -99,11 +103,22 @@ function reportSignersSet(token, data) {
     return withLock_(function () {
       var x = findReport_(ctx.user, d.report_id), reportId = String(x.r.report_id);
       if (ctx.user.role === 'VENDOR' && String(x.r.created_by) !== String(ctx.user.user_id)) throw err_('Forbidden', 'not the creator');
-      if (x.r.status !== 'DRAFT') throw err_('Conflict', 'status');
+      var status = String(x.r.status), draft = status === 'DRAFT';
+      if (!draft && !currentStep_(status)) throw err_('Conflict', 'status');
       var t = readTab_('REPORT_SIGNERS'), rows = signerRows_(t.values, reportId), users = usersById_();
       var add = [], drop = [], now = nowIso_();
       SIGNER_STEPS.forEach(function (step) {            /* check everything before any write */
         var want = signerIds_(d, step[0]), have = [];
+        if (status === 'PENDING_PTT' && step[1] === 'SINOPEC') {       /* already signed */
+          var stored = [];
+          rows.forEach(function (e) {
+            var id = String(e.s.user_id);
+            if (String(e.s.step) === step[1] && stored.indexOf(id) === -1) stored.push(id);
+          });
+          if (want.length !== stored.length || want.some(function (id) { return stored.indexOf(id) === -1; })) throw err_('Invalid', step[0]);
+          return;
+        }
+        if (!draft && !want.some(function (id) { return isCandidate_(users[id], step[2]); })) throw err_('Invalid', step[0]);
         rows.forEach(function (e) {
           if (String(e.s.step) !== step[1]) return;
           var id = String(e.s.user_id);
