@@ -11,3 +11,5 @@ One file per topic, updated in place across sessions. Template: [_template.md](_
 | 2026-12-07 | Day 3: contract, deploy @5, device gate | [2026-12-07-day3-device-gate.md](2026-12-07-day3-device-gate.md) | in progress: Part C FAIL (waiting photos lost when LINE closes), tests + decision in HANDOFF |
 | 2026-12-07 | Day 3 backend: photos, RFI, signers | [2026-12-07-day3-backend.md](2026-12-07-day3-backend.md) | done, live @5; remaining live checks in HANDOFF |
 | 2026-12-07 | Day 3 client: capture, upload queue, report detail | [2026-12-07-day3-client.md](2026-12-07-day3-client.md) | done, live @5; queue storage problem in the device-gate log |
+| 2026-12-08 | Day 4 backend: submit, sign-off, revision, edit code | [2026-12-08-day4-backend.md](2026-12-08-day4-backend.md) | live @6, qa PASS offline; runSetup + device gate in HANDOFF |
+| 2026-12-08 | Day 4: contract, sign-off screens, tests | [2026-12-08-day4-build.md](2026-12-08-day4-build.md) | live @6, qa PASS offline; device gate in HANDOFF |

@@ -1,14 +1,14 @@
 <!--
   FILE    : App.html
   PROJECT : PhotoRpt — HtmlService client
-  REV     : 07
-  DATE    : 07/12/2026 11:45
+  REV     : 09
+  DATE    : 08/12/2026 14:00
   AUTHOR  : tp
   SUMMARY : App shell: BOOT object, error banner, Loading / Login / Register /
             Waiting / Not approved / Home views, pulls in Css + client partials.
             Admin views live in ClientAdmin, report views in ClientReports,
-            ClientQueue (upload queue), ClientDetail (report detail) and
-            ClientCapture (camera).
+            ClientQueue (upload queue), ClientDetail (report detail), ClientSign
+            (signatures) and ClientCapture (camera).
   REVISION HISTORY:
   Rev 01 | 06/12/2026 08:13 | Initial creation
   Rev 02 | 06/12/2026 08:14 | Spike S1/S7 buttons on Login, Pending and Home (contract REV 03)
@@ -17,6 +17,8 @@
   Rev 05 | 07/12/2026 08:25 | T14: include ClientReports
   Rev 06 | 07/12/2026 11:00 | T19: include ClientQueue, ClientCapture; waiting badge on Home
   Rev 07 | 07/12/2026 11:45 | T20: include ClientDetail
+  Rev 08 | 08/12/2026 09:00 | T25: include ClientSign; Home [To sign]
+  Rev 09 | 08/12/2026 14:00 | T26: Home message for a scanned report
 -->
 <!DOCTYPE html>
 <html lang="en">
@@ -112,6 +114,7 @@
 
   <section id="view-home" class="view" hidden>
     <h1>Home</h1>
+    <p id="home-msg" class="notice" role="status" hidden></p>
     <div class="card">
       <dl id="me-card" class="kv"></dl>
     </div>
@@ -120,6 +123,7 @@
     <button type="button" id="home-new" class="btn btn-primary" hidden>New report</button>
     <button type="button" id="home-users" class="btn btn-primary" hidden>Users<span id="home-users-count" class="count" hidden></span></button>
     <button type="button" id="home-companies" class="btn btn-primary" hidden>Companies</button>
+    <button type="button" id="home-tosign" class="btn btn-primary" hidden>To sign</button>
     <button type="button" id="home-reports" class="btn btn-primary">Reports</button>
     <button type="button" id="home-logout" class="btn btn-quiet">Log out</button>
     <div id="home-tests" class="tests">
@@ -137,6 +141,7 @@
 <?!= include_('ClientReports') ?>
 <?!= include_('ClientQueue') ?>
 <?!= include_('ClientDetail') ?>
+<?!= include_('ClientSign') ?>
 <?!= include_('ClientCapture') ?>
 <?!= include_('ClientSpikes') ?>
 </body>

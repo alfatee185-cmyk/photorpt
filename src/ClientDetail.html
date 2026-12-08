@@ -1,16 +1,21 @@
 <!--
   FILE    : ClientDetail.html
   PROJECT : PhotoRpt — HtmlService client
-  REV     : 02
-  DATE    : 07/12/2026 12:15
+  REV     : 04
+  DATE    : 08/12/2026 14:00
   AUTHOR  : tp
   SUMMARY : Report detail (moved from ClientReports) with photo grid, full-size
             view, caption / move / delete, RFI, signers and "Before submit".
-            Contract day3-interface REV 01.
+            Contract day3-interface REV 01, day4-interface REV 04 (signing, edit
+            code, reopen / void, QR and map logic is in ClientSign).
   REVISION HISTORY:
   Rev 01 | 07/12/2026 11:45 | Initial creation (T20)
   Rev 02 | 07/12/2026 12:15 | main review: keep photos uploaded during a delete / move; skip late
                              answers while the report is reloading; free the buttons
+  Rev 03 | 08/12/2026 09:00 | T25: blocks for signing; status in words; [Choose signers] from
+                             report.can, also after submit with closed steps read-only
+  Rev 04 | 08/12/2026 14:00 | T26: blocks for edit code, reopen / void, QR, map; photo
+                             Previous / Next; edit controls from can.submit (REV 03 b)
 -->
 <section id="view-report" class="view" hidden>
   <button type="button" id="rd-back" class="btn btn-quiet">&larr; Reports</button>
@@ -20,7 +25,10 @@
   <p class="queue-keep notice" hidden>Keep this page open until all photos are uploaded.</p>
   <p id="rd-loading" class="muted" hidden>Loading&hellip;</p>
   <button type="button" id="rd-retry" class="btn" hidden>Try again</button>
+  <p id="rd-reject" class="notice" role="status" hidden></p>
+  <p id="rd-todo" class="notice" role="status" hidden>Your signature is needed. Check the report, then tap Review and sign at the bottom.</p>
   <div id="rd-card-box" class="card" hidden><dl id="rd-card" class="kv"></dl></div>
+  <button type="button" id="rd-qr" class="btn" hidden>Show QR</button>
   <button type="button" id="rd-edit" class="btn" hidden>Edit</button>
   <button type="button" id="rd-capture" class="btn btn-primary" hidden>Take photos</button>
 
@@ -29,6 +37,9 @@
     <p id="rd-photos-empty" class="muted" hidden>No photos yet.</p>
     <p id="rd-order-note" class="muted" hidden>The order can be changed after all photos are uploaded.</p>
     <div id="rd-photos"></div>
+    <button type="button" id="rd-map-btn" class="btn" hidden>Show map</button>
+    <p id="rd-map-msg" class="muted" role="status" hidden></p>
+    <div id="rd-map" class="map" hidden></div>
   </div>
 
   <div id="rd-extra" hidden>
@@ -76,6 +87,57 @@
     <div id="rd-check" class="card">
       <h2>Before submit</h2>
       <ul id="rd-check-list" class="checks"></ul>
+      <button type="button" id="rd-submit" class="btn btn-primary" hidden>Submit and sign</button>
+    </div>
+
+    <div id="rd-sigs" class="card" hidden>
+      <h2>Signatures</h2>
+      <div id="rd-sigs-body"></div>
+    </div>
+
+    <div id="rd-actions" hidden>
+      <button type="button" id="rd-sign" class="btn btn-primary" hidden>Review and sign</button>
+
+      <button type="button" id="ec-request" class="btn" hidden>Request edit</button>
+      <button type="button" id="ec-have" class="btn btn-quiet" hidden>I have a code</button>
+      <p id="ec-none" class="notice" role="status" hidden>No code could be sent. Contact the admin.</p>
+      <form id="ec-reason-form" class="card" novalidate hidden>
+        <h2>Request edit</h2>
+        <p class="muted">An admin or a signer gets a code. With the code the report goes back to you and all signatures are cancelled.</p>
+        <div class="field" id="f-ec-reason">
+          <label for="ec-reason">Reason</label>
+          <textarea id="ec-reason" maxlength="500"></textarea>
+          <div class="err" id="e-ec-reason" role="alert" hidden></div>
+        </div>
+        <button type="submit" id="ec-send" class="btn btn-primary">Send request</button>
+        <button type="button" id="ec-reason-cancel" class="btn btn-quiet">Cancel</button>
+      </form>
+      <form id="ec-code-form" class="card" novalidate hidden>
+        <h2>Enter the code</h2>
+        <p id="ec-sent" hidden></p>
+        <p id="ec-left" class="muted" hidden></p>
+        <div class="field" id="f-ec-code">
+          <label for="ec-code">6-digit code</label>
+          <input type="text" id="ec-code" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="12">
+          <div class="err" id="e-ec-code" role="alert" hidden></div>
+        </div>
+        <button type="submit" id="ec-use" class="btn btn-primary">Use code</button>
+        <button type="button" id="ec-code-cancel" class="btn btn-quiet">Cancel</button>
+      </form>
+
+      <button type="button" id="ad-reopen" class="btn" hidden>Reopen</button>
+      <button type="button" id="ad-void" class="btn btn-danger" hidden>Void</button>
+      <form id="ad-form" class="card" novalidate hidden>
+        <h2 id="ad-title">Reopen</h2>
+        <p id="ad-note" class="notice"></p>
+        <div class="field" id="f-ad-reason">
+          <label for="ad-reason">Reason</label>
+          <textarea id="ad-reason" maxlength="500"></textarea>
+          <div class="err" id="e-ad-reason" role="alert" hidden></div>
+        </div>
+        <button type="submit" id="ad-go" class="btn btn-danger">Reopen</button>
+        <button type="button" id="ad-cancel" class="btn btn-quiet">Cancel</button>
+      </form>
     </div>
   </div>
 </section>
@@ -85,6 +147,10 @@
   <h1 id="ph-title">Photo</h1>
   <p id="ph-loading" class="muted" hidden>Loading full size&hellip;</p>
   <button type="button" id="ph-retry" class="btn" hidden>Try again</button>
+  <div class="btn-row">
+    <button type="button" id="ph-prev" class="btn">Previous</button>
+    <button type="button" id="ph-next" class="btn">Next</button>
+  </div>
   <img id="ph-img" class="full" alt="">
   <div class="card"><dl id="ph-info" class="kv"></dl></div>
 </section>
@@ -121,18 +187,22 @@ var Detail = (function () {
   var viewSeq = 0;
   var viewing = null;     /* photo in the full-size view */
   var scrollBack = 0;
+  var stale = false;      /* changed on this screen since reportGet: content_hash is old */
+  var checkErr = {};      /* "Before submit" item -> what the server said about it */
 
   function me() { return App.user() || {}; }
 
+  /* the server says who may edit this draft now */
   function canEdit() {
-    return !!report && me().role === 'VENDOR' && report.status === 'DRAFT';
+    return !!(report && report.can && report.can.submit);
   }
 
-  function canSign() {
-    var u = me();
-    if (!report || report.status !== 'DRAFT') return false;
-    return u.role === 'ADMIN' || (u.role === 'VENDOR' && report.created_by === u.user_id);
+  /* may this user change the signers of this step now (server's answer) */
+  function canPick(step) {
+    return !!(report && report.can && report.can['edit_signers_' + step]);
   }
+
+  function canPickAny() { return full && (canPick('sinopec') || canPick('ptt')); }
 
   function message(msg) {
     el('rd-msg').textContent = msg || '';
@@ -325,15 +395,19 @@ var Detail = (function () {
     return box;
   }
 
+  function queuedPhoto(it) {
+    return {
+      photo_id: it.photo_id, caption: it.meta.caption, captured_at: it.meta.captured_at,
+      lat: it.meta.lat, lon: it.meta.lon, accuracy_m: it.meta.accuracy_m, thumb_b64: it.thumb_b64
+    };
+  }
+
   function queuedCard(it) {
     var box = Ui.node('div', 'card photo');
     var state = Ui.node('span', 'line');
     var label = it.state === 'failed' ? 'Failed' : (it.state === 'uploading' ? 'Uploading' : 'Waiting');
     var row;
-    var p = {
-      photo_id: it.photo_id, caption: it.meta.caption, captured_at: it.meta.captured_at,
-      lat: it.meta.lat, lon: it.meta.lon, accuracy_m: it.meta.accuracy_m, thumb_b64: it.thumb_b64
-    };
+    var p = queuedPhoto(it);
     box.setAttribute('data-queued', it.photo_id);
     state.appendChild(Ui.node('span', 'badge ' + (it.state === 'failed' ? 'bad' : 'warn'), label));
     box.appendChild(openArea(p, it.thumb_b64, [
@@ -418,6 +492,8 @@ var Detail = (function () {
   /* an answer that carries the new state: a reportGet still on its way is older */
   function changed() {
     loadSeq++;
+    stale = true;
+    checkErr = {};
     el('rd-loading').hidden = true;
   }
 
@@ -527,11 +603,47 @@ var Detail = (function () {
     });
   }
 
+  /* the photos in the order of the grid: stored ones, then those still waiting */
+  function viewList() {
+    var photos = photoList();
+    var queued = detailId ? Queue.items(detailId) : [];
+    var have = {};
+    var out = [];
+    var i;
+    for (i = 0; i < photos.length; i++) {
+      have[photos[i].photo_id] = true;
+      out.push({ photo: photos[i], queued: false });
+    }
+    for (i = 0; i < queued.length; i++) {
+      if (!have[queued[i].photo_id]) out.push({ photo: queuedPhoto(queued[i]), queued: true });
+    }
+    return out;
+  }
+
+  function viewIndex(list) {
+    var i;
+    for (i = 0; viewing && i < list.length; i++) if (list[i].photo.photo_id === viewing.photo.photo_id) return i;
+    return -1;
+  }
+
+  function step(by) {
+    var list = viewList();
+    var i = viewIndex(list);
+    if (i < 0 || !list[i + by]) return;
+    showPhoto(list[i + by].photo, list[i + by].queued);
+  }
+
   function openPhoto(p, queued) {
+    scrollBack = window.pageYOffset || 0;
+    showPhoto(p, queued);
+  }
+
+  function showPhoto(p, queued) {
     var dl = el('ph-info');
     var small = queued ? p.thumb_b64 : thumbs[p.photo_id];
     var gps = p.lat !== null && p.lat !== undefined && p.lat !== '';
-    scrollBack = window.pageYOffset || 0;
+    var list;
+    var i;
     viewing = { photo: p, queued: queued };
     Banner.hide();
     el('ph-title').textContent = queued ? 'Photo not yet uploaded' : 'Photo #' + p.seq;
@@ -549,6 +661,10 @@ var Detail = (function () {
       App.addRow(dl, 'Checks', flagWords(p.flags).join(', '));
       App.addRow(dl, 'Size', p.bytes ? Math.round(p.bytes / 1024) + ' KB' : '');
     }
+    list = viewList();
+    i = viewIndex(list);
+    el('ph-prev').disabled = i <= 0;
+    el('ph-next').disabled = i < 0 || i >= list.length - 1;
     App.show('photo');
     loadFull();
   }
@@ -682,9 +798,9 @@ var Detail = (function () {
       if (!list.length) box.appendChild(Ui.node('p', 'muted', 'Not chosen'));
       for (j = 0; j < list.length; j++) box.appendChild(person(list[j]));
     }
-    if (!canSign()) el('rd-signers-form').hidden = true;
+    if (!canPickAny()) el('rd-signers-form').hidden = true;
     box.hidden = !el('rd-signers-form').hidden;
-    el('rd-signers-choose').hidden = !canSign() || !el('rd-signers-form').hidden;
+    el('rd-signers-choose').hidden = !canPickAny() || !el('rd-signers-form').hidden;
   }
 
   function signersError(msg) {
@@ -707,6 +823,7 @@ var Detail = (function () {
     input.value = s.user_id;
     input.checked = on;
     input.setAttribute('data-step', step);
+    if (s.active === false) input.setAttribute('data-inactive', '1');
     text.appendChild(Ui.node('strong', 'line', s.full_name));
     text.appendChild(Ui.node('span', 'muted line', [s.position, s.company_name].join(' · ')));
     if (s.active === false) text.appendChild(Ui.node('span', 'badge bad', 'No longer active'));
@@ -733,6 +850,12 @@ var Detail = (function () {
       set = Ui.node('fieldset', 'field');
       set.id = 'f-sg-' + step;
       set.appendChild(Ui.node('legend', '', STEPS[i][1]));
+      if (!canPick(step)) {
+        for (j = 0; j < now.length; j++) set.appendChild(person(now[j]));
+        set.appendChild(Ui.node('p', 'muted', 'This step is closed and cannot be changed.'));
+        box.appendChild(set);
+        continue;
+      }
       if (!list.length) set.appendChild(Ui.node('p', 'notice', 'No approved ' + STEPS[i][1] + ' users yet. Contact admin.'));
       seen = {};
       for (j = 0; j < list.length; j++) seen[list[j].user_id] = true;
@@ -793,10 +916,29 @@ var Detail = (function () {
     var id = detailId;
     var data = { report_id: id, sinopec: [], ptt: [] };
     var inputs = el('rd-signers-picks').querySelectorAll('input[data-step]');
+    var active = {};
+    var step;
     var i;
+    var j;
     ev.preventDefault();
     if (signBusy) return false;
-    for (i = 0; i < inputs.length; i++) if (inputs[i].checked) data[inputs[i].getAttribute('data-step')].push(inputs[i].value);
+    for (i = 0; i < inputs.length; i++) {
+      step = inputs[i].getAttribute('data-step');
+      if (!inputs[i].checked || !canPick(step)) continue;
+      data[step].push(inputs[i].value);
+      if (!inputs[i].getAttribute('data-inactive')) active[step] = true;
+    }
+    for (i = 0; i < STEPS.length; i++) {
+      step = STEPS[i][0];
+      if (!canPick(step)) {
+        /* a closed step goes back exactly as stored */
+        data[step] = [];
+        for (j = 0; j < picked(step).length; j++) data[step].push(picked(step)[j].user_id);
+      } else if (report.status !== 'DRAFT' && !active[step]) {
+        signersError('Choose at least one ' + STEPS[i][1] + ' signer.');
+        return false;
+      }
+    }
     if (data.sinopec.length > MAX_SIGNERS || data.ptt.length > MAX_SIGNERS) {
       signersError('Choose at most ' + MAX_SIGNERS + ' people in each list.');
       return false;
@@ -812,6 +954,8 @@ var Detail = (function () {
         report.signers = res.data;
         closeSigners();
         render();
+        /* after submit the picks decide who may sign */
+        if (report.status !== 'DRAFT') load();
       } else if (res.err === 'Invalid') {
         signersError('Someone on this list can no longer sign. Check the list and save again.');
         loadCandidates(ticked());
@@ -838,20 +982,35 @@ var Detail = (function () {
     var li;
     var i;
     el('rd-check').hidden = report.status !== 'DRAFT';
-    rows = [
-      ['At least 1 photo', photoList().length > 0],
-      ['All photos uploaded', !Queue.items(detailId).length],
-      ['RFI set', !!currentRfi()],
-      ['1 Sinopec signer', activeCount('sinopec') > 0],
-      ['1 PTT / WTL signer', activeCount('ptt') > 0]
-    ];
+    rows = checkRows();
     ul.innerHTML = '';
     for (i = 0; i < rows.length; i++) {
       li = Ui.node('li');
       li.appendChild(Ui.node('span', 'badge ' + (rows[i][1] ? 'ok' : 'warn'), rows[i][1] ? 'Done' : 'Missing'));
       li.appendChild(document.createTextNode(' ' + rows[i][0]));
+      if (checkErr[rows[i][2]]) li.appendChild(Ui.node('div', 'err', checkErr[rows[i][2]]));
       ul.appendChild(li);
     }
+    Sign.render(full ? report : null, ready());
+  }
+
+  function checkRows() {
+    return [
+      ['At least 1 photo', photoList().length > 0, 'photos'],
+      ['All photos uploaded', !Queue.items(detailId).length, 'uploaded'],
+      ['RFI set', !!currentRfi(), 'rfi'],
+      ['1 Sinopec signer', activeCount('sinopec') > 0, 'sinopec'],
+      ['1 PTT / WTL signer', activeCount('ptt') > 0, 'ptt']
+    ];
+  }
+
+  function ready() {
+    var rows;
+    var i;
+    if (!report || !full) return false;
+    rows = checkRows();
+    for (i = 0; i < rows.length; i++) if (!rows[i][1]) return false;
+    return true;
   }
 
   /* ---------- page ---------- */
@@ -860,7 +1019,7 @@ var Detail = (function () {
     var dl = el('rd-card');
     el('rd-title').textContent = r.display_no;
     dl.innerHTML = '';
-    App.addRow(dl, 'Status', Reports.statusText(r.status));
+    App.addRow(dl, 'Status', Reports.statusText(r.status, r.rev));
     App.addRow(dl, 'Revision', 'R' + (r.rev || 0));
     App.addRow(dl, 'Title', r.title);
     App.addRow(dl, 'Station / KP', r.loc_type === 'OTHER' ? r.station_kp + ' (not in the location list)' : r.station_kp);
@@ -873,6 +1032,7 @@ var Detail = (function () {
     App.addRow(dl, 'Created by', r.created_by_name);
     App.addRow(dl, 'Created', Ui.when(r.created_at));
     App.addRow(dl, 'Submitted', Ui.when(r.submitted_at));
+    if (r.completed_at) App.addRow(dl, 'Completed', Ui.when(r.completed_at));
     App.addRow(dl, 'Last updated', Ui.when(r.updated_at));
   }
 
@@ -888,13 +1048,30 @@ var Detail = (function () {
       renderRfi();
       renderSigners();
       renderChecks();
+    } else {
+      Sign.render(null, false);
     }
     Queue.render();
     loadThumbs();
   }
 
-  /* Reads the report; what is already on screen stays until the answer. */
-  function load() {
+  /* a complete report from reportGet or a workflow call */
+  function take(data, asked) {
+    report = data;
+    full = true;
+    stale = false;
+    report.photos = report.photos || [];
+    /* photos that finished uploading while this answer was on its way */
+    if (Queue.uploadedSince(detailId, asked).length) stale = true;
+    report.photos = withUploaded(report.photos, asked, '');
+    Sign.reloaded();
+  }
+
+  /*
+   * Reads the report; what is already on screen stays until the answer.
+   * done(ok) (optional) runs after the answer, unless a newer one replaced it.
+   */
+  function load(done) {
     var seq = ++loadSeq;
     var id = detailId;
     var asked = Date.now();
@@ -907,15 +1084,59 @@ var Detail = (function () {
       el('rd-loading').hidden = true;
       if (!res.ok || !res.data) {
         el('rd-retry').hidden = false;
+        if (full) renderChecks();
+        if (done) done(false);
         return;
       }
-      report = res.data;
-      full = true;
-      report.photos = report.photos || [];
-      /* photos that finished uploading while this answer was on its way */
-      report.photos = withUploaded(report.photos, asked, '');
-      if (App.current() === 'report') render();
+      take(res.data, asked);
+      if (App.current() !== 'report') return;
+      render();
+      if (done) done(true);
     });
+  }
+
+  /* cb(report) with a content_hash that matches what is on screen */
+  function fresh(cb) {
+    var id = detailId;
+    if (!report || !full) return;
+    if (!stale) {
+      cb(report);
+      return;
+    }
+    load(function (ok) { if (ok && id === detailId) cb(report); });
+  }
+
+  /* the answer of a workflow call: the whole report in its new state */
+  function apply(data) {
+    if (data.report_id !== detailId) return;
+    loadSeq++;
+    el('rd-loading').hidden = true;
+    el('rd-retry').hidden = true;
+    edit = null;
+    checkErr = {};
+    rfiWarn = false;
+    disarm();
+    closeRfi();
+    closeSigners();
+    Sign.reset();
+    take(data, Date.now());
+    render();
+    window.scrollTo(0, 0);
+  }
+
+  /* done (optional): as in load */
+  function reload(done) {
+    message('');
+    Banner.hide();
+    load(done);
+  }
+
+  /* reportSubmit refused an item of the list */
+  function checkFailed(key, text) {
+    checkErr[key] = text;
+    renderChecks();
+    if (el('rd-check').scrollIntoView) el('rd-check').scrollIntoView();
+    load();
   }
 
   function reset(id) {
@@ -926,9 +1147,11 @@ var Detail = (function () {
     }
     detailId = id;
     edit = null;
+    checkErr = {};
     disarm();
     closeRfi();
     closeSigners();
+    Sign.reset();
   }
 
   /* from the list or the Home badge */
@@ -972,6 +1195,7 @@ var Detail = (function () {
       list = report.photos;
       for (i = 0; i < list.length && list[i].photo_id !== ev.photo.photo_id; i++) {}
       if (i === list.length) list.push(ev.photo);
+      stale = true;
       thumbs[ev.photo.photo_id] = ev.thumb_b64;
     }
     if (App.current() !== 'report') return;
@@ -993,6 +1217,8 @@ var Detail = (function () {
     el('rd-edit').onclick = function () { if (report) Reports.openEdit(report); };
     el('rd-capture').onclick = function () { if (report && full) Capture.open(report, resume); };
     el('ph-back').onclick = closePhoto;
+    el('ph-prev').onclick = function () { step(-1); };
+    el('ph-next').onclick = function () { step(1); };
     el('ph-retry').onclick = function () { Banner.hide(); loadFull(); };
     el('rd-rfi-set').onclick = openRfi;
     el('rd-rfi-cancel').onclick = function () { Banner.hide(); closeRfi(); renderRfi(); };
@@ -1006,6 +1232,9 @@ var Detail = (function () {
     el('rd-signers-form').onsubmit = saveSigners;
   });
 
-  return { open: open, show: show, message: message };
+  return {
+    open: open, show: show, message: message, apply: apply, reload: reload, fresh: fresh,
+    ready: ready, checkFailed: checkFailed, stale: function () { return stale; }
+  };
 }());
 </script>

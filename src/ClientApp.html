@@ -1,8 +1,8 @@
 <!--
   FILE    : ClientApp.html
   PROJECT : PhotoRpt — HtmlService client
-  REV     : 06
-  DATE    : 07/12/2026 11:45
+  REV     : 08
+  DATE    : 08/12/2026 14:00
   AUTHOR  : tp
   SUMMARY : Boot sequence, view switching, Login / Register / Waiting / Not approved / Home.
             Ui = small DOM and form helpers shared by the other client partials.
@@ -13,6 +13,8 @@
   Rev 04 | 07/12/2026 08:10 | T13: Home by role; Ui helpers; App.user / App.current / App.addRow
   Rev 05 | 07/12/2026 11:00 | T19: upload queue starts after login; Home waiting badge
   Rev 06 | 07/12/2026 11:45 | T20: Home badge opens ClientDetail
+  Rev 07 | 08/12/2026 09:00 | T25: Home [To sign (n)] for signers
+  Rev 08 | 08/12/2026 14:00 | T26: QR landing once the user is ACTIVE
 -->
 <script>
 var Ui = (function () {
@@ -213,8 +215,10 @@ var App = (function () {
     el('home-users').hidden = u.role !== 'ADMIN';
     el('home-companies').hidden = u.role !== 'ADMIN';
     el('home-reports').textContent = u.role === 'VENDOR' ? 'My reports' : 'Reports';
+    el('home-msg').hidden = true;
     show('home');
     Queue.render();
+    Sign.home(u);
     if (u.role === 'ADMIN') Admin.loadPendingCount();
   }
 
@@ -396,6 +400,7 @@ var App = (function () {
     if (st === 'ACTIVE') {
       showHome();
       Queue.kick();
+      Sign.landing();
     }
     else if (st === 'PENDING') showWaiting();
     else if (st === 'REJECTED' || st === 'DISABLED') showRejected();

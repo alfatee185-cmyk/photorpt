@@ -1,0 +1,1293 @@
+<!--
+  FILE    : ClientSign.html
+  PROJECT : PhotoRpt — HtmlService client
+  REV     : 02
+  DATE    : 08/12/2026 14:00
+  AUTHOR  : tp
+  SUMMARY : Signing on the report detail: signature modal with our own signature
+            pad, [Submit and sign], [Review and sign], Signatures block with
+            History and the last reject comment, Home [To sign (n)], edit code,
+            ADMIN reopen / void, QR screen and QR landing, photo map.
+            Contract day4-interface REV 04. Most page blocks it fills are in
+            ClientDetail. QR and map libraries come from cdnjs on first use.
+  REVISION HISTORY:
+  Rev 01 | 08/12/2026 09:00 | Initial creation (T25)
+  Rev 02 | 08/12/2026 14:00 | T26: edit code, reopen / void, QR + landing, map; REV 03
+                             hash_mismatch text and [Review and sign]
+-->
+<div id="sm" class="modal" role="dialog" aria-modal="true" aria-labelledby="sm-title" hidden>
+  <div class="modal-box">
+    <h1 id="sm-title">Sign</h1>
+    <p id="sm-number" class="muted"></p>
+    <form id="sm-form" novalidate>
+      <div class="field" id="f-sm-signer_name">
+        <label for="sm-signer_name">Name</label>
+        <input type="text" id="sm-signer_name" maxlength="100" autocomplete="name">
+        <div class="err" id="e-sm-signer_name" hidden></div>
+      </div>
+      <div class="field" id="f-sm-signer_position">
+        <label for="sm-signer_position">Position</label>
+        <input type="text" id="sm-signer_position" maxlength="100">
+        <div class="err" id="e-sm-signer_position" hidden></div>
+      </div>
+      <fieldset class="field" id="f-sm-decision">
+        <legend>Decision</legend>
+        <label class="radio"><input type="radio" name="sm-decision" value="ACCEPT"> Accept</label>
+        <label class="radio"><input type="radio" name="sm-decision" value="ACCEPT_COMMENT"> Accept with comment</label>
+        <label class="radio"><input type="radio" name="sm-decision" value="REJECT"> Reject</label>
+        <p id="sm-reject-note" class="notice" hidden>The report goes back to the vendor and all signatures are cancelled.</p>
+        <div class="err" id="e-sm-decision" hidden></div>
+      </fieldset>
+      <div class="field" id="f-sm-comment">
+        <label for="sm-comment" id="sm-comment-label">Comment (optional)</label>
+        <textarea id="sm-comment" maxlength="1000"></textarea>
+        <div class="err" id="e-sm-comment" hidden></div>
+      </div>
+      <div class="field" id="f-sm-reviewed">
+        <label class="radio"><input type="checkbox" id="sm-reviewed"> <span>I have reviewed this report</span></label>
+        <div class="err" id="e-sm-reviewed" hidden></div>
+      </div>
+      <div class="field" id="f-sm-png_b64">
+        <label for="sm-pad">Signature (draw in the box)</label>
+        <div class="pad-wrap"><canvas id="sm-pad" class="pad"></canvas></div>
+        <div class="err" id="e-sm-png_b64" hidden></div>
+      </div>
+      <button type="button" id="sm-clear" class="btn btn-quiet">Clear</button>
+      <p id="sm-error" class="notice" role="alert" hidden></p>
+      <button type="button" id="sm-reload" class="btn" hidden>Reload</button>
+      <div class="btn-row">
+        <button type="button" id="sm-cancel" class="btn btn-quiet">Cancel</button>
+        <button type="submit" id="sm-save" class="btn btn-primary">Save</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="qr" class="modal" role="dialog" aria-modal="true" aria-labelledby="qr-title" hidden>
+  <div class="modal-box qr-box">
+    <h1 id="qr-title">QR code</h1>
+    <p id="qr-loading" class="muted" hidden>Loading&hellip;</p>
+    <p id="qr-fail" class="notice" role="status" hidden>The QR picture is not available. Use the link below.</p>
+    <canvas id="qr-canvas" hidden></canvas>
+    <p id="qr-link" class="link-text"></p>
+    <p id="qr-copied" class="success" role="status" hidden></p>
+    <button type="button" id="qr-copy" class="btn btn-primary">Copy link</button>
+    <button type="button" id="qr-close" class="btn btn-quiet">Close</button>
+  </div>
+</div>
+
+<script>
+/* ---------- libraries from the CDN, loaded on first use ---------- */
+var Lib = (function () {
+  var BASE = 'https:\/\/cdnjs.cloudflare.com/ajax/libs/';
+  var FILES = {
+    qr: [['script', 'qrcode-generator/1.4.4/qrcode.min.js',
+      'sha512-ZDSPMa/JM1D+7kdg2x3BsruQ6T/JpJo3jWDWkCZsP+5yVyp1KfESqLI+7RqB5k24F7p2cV7i2YHh/890y6P6Sw==']],
+    map: [['link', 'leaflet/1.9.4/leaflet.min.css',
+      'sha512-h9FcoyWjHcOcmEVkxOfTLnmZFWIH0iZhZT1H2TbOq55xssQGEJHEaIm+PgoUaZbRvQTNTluNOEfb1ZRy6D3BOw=='],
+    ['script', 'leaflet/1.9.4/leaflet.min.js',
+      'sha512-puJW3E/qXDqYp9IfhAI54BJEaWIfloJ7JWs7OeD5i6ruC9JZL1gERT1wjtwXFlh7CjE7ZJ+/vcRZRkIYIb6p4g==']]
+  };
+  var WAIT_MS = 15000;
+  var done = {};        /* path -> true once loaded */
+  var waiting = {};     /* path -> callbacks while loading */
+
+  function one(file, cb) {
+    var path = file[1];
+    var node;
+    var timer;
+    function finish(ok) {
+      var list = waiting[path];
+      var i;
+      if (!list) return;
+      delete waiting[path];
+      clearTimeout(timer);
+      if (ok) done[path] = true;
+      else if (node.parentNode) node.parentNode.removeChild(node);
+      for (i = 0; i < list.length; i++) list[i](ok);
+    }
+    if (done[path]) { cb(true); return; }
+    if (waiting[path]) { waiting[path].push(cb); return; }
+    waiting[path] = [cb];
+    node = document.createElement(file[0]);
+    node.setAttribute('integrity', file[2]);
+    node.setAttribute('crossorigin', 'anonymous');
+    node.onload = function () { finish(true); };
+    node.onerror = function () { finish(false); };
+    if (file[0] === 'link') {
+      node.rel = 'stylesheet';
+      node.href = BASE + path;
+    } else {
+      node.src = BASE + path;
+    }
+    timer = setTimeout(function () { finish(false); }, WAIT_MS);
+    document.head.appendChild(node);
+  }
+
+  return function (name, cb) {
+    var files = FILES[name];
+    var i = 0;
+    function next(ok) {
+      if (!ok) { cb(false); return; }
+      if (i === files.length) { cb(true); return; }
+      one(files[i++], next);
+    }
+    next(true);
+  };
+}());
+
+/* ---------- QR screen ---------- */
+var QrView = (function () {
+  var el = Ui.el;
+  var url = '';
+  var seq = 0;
+  var scrollBack = 0;
+
+  function draw() {
+    var canvas = el('qr-canvas');
+    var q = window.qrcode(0, 'M');
+    var quiet = 4;
+    var n;
+    var cell;
+    var ctx;
+    var shown;
+    var x;
+    var y;
+    q.addData(url);
+    q.make();
+    n = q.getModuleCount();
+    shown = Math.max(200, Math.min(360, el('qr-link').clientWidth, window.innerHeight - 80));
+    /* whole pixels per module keep the edges sharp */
+    cell = Math.max(2, Math.floor(shown * Math.min(window.devicePixelRatio || 1, 3) / (n + 2 * quiet)));
+    canvas.width = canvas.height = cell * (n + 2 * quiet);
+    canvas.style.width = canvas.style.height = shown + 'px';
+    ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#000';
+    for (y = 0; y < n; y++) {
+      for (x = 0; x < n; x++) if (q.isDark(y, x)) ctx.fillRect((x + quiet) * cell, (y + quiet) * cell, cell, cell);
+    }
+    canvas.hidden = false;
+  }
+
+  function open(r) {
+    var mine = ++seq;
+    url = r.qr_url;
+    scrollBack = window.pageYOffset || 0;
+    el('qr-title').textContent = r.display_no;
+    el('qr-link').textContent = url;
+    el('qr-canvas').hidden = true;
+    el('qr-fail').hidden = true;
+    el('qr-copied').hidden = true;
+    el('qr-loading').hidden = false;
+    document.documentElement.classList.add('modal-open');
+    el('qr').hidden = false;
+    el('qr').scrollTop = 0;
+    Lib('qr', function (ok) {
+      if (mine !== seq) return;
+      el('qr-loading').hidden = true;
+      try {
+        if (ok) draw();
+      } catch (e) {
+        ok = false;
+        if (window.console) console.log('qr failed: ' + e.message);
+      }
+      el('qr-fail').hidden = ok;
+    });
+  }
+
+  function close() {
+    if (el('qr').hidden) return;
+    seq++;
+    el('qr').hidden = true;
+    document.documentElement.classList.remove('modal-open');
+    window.scrollTo(0, scrollBack);
+  }
+
+  function said(ok) {
+    el('qr-copied').textContent = ok ? 'Link copied.' : 'Could not copy. Press and hold the link above to copy it.';
+    el('qr-copied').hidden = false;
+  }
+
+  function oldCopy() {
+    var range;
+    var sel;
+    var ok = false;
+    try {
+      range = document.createRange();
+      range.selectNodeContents(el('qr-link'));
+      sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+      ok = document.execCommand('copy');
+      if (ok) sel.removeAllRanges();
+    } catch (e) {}
+    said(ok);
+  }
+
+  /* the Apps Script frame may refuse the clipboard API */
+  function copy() {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(function () { said(true); }, oldCopy);
+    } else {
+      oldCopy();
+    }
+  }
+
+  window.addEventListener('load', function () {
+    el('qr-copy').onclick = copy;
+    el('qr-close').onclick = close;
+  });
+
+  return { open: open, close: close };
+}());
+
+/* ---------- photo map ---------- */
+var MapView = (function () {
+  var TILES = 'https:\/\/tile.openstreetmap.org/{z}/{x}/{y}.png';
+  var el = Ui.el;
+  var pins = [];       /* [number, lat, lon] of the report on screen */
+  var shown = false;   /* the user asked for the map */
+  var map = null;
+  var drawn = '';
+  var seq = 0;
+
+  function say(text) {
+    el('rd-map-msg').textContent = text || '';
+    el('rd-map-msg').hidden = !text;
+  }
+
+  function drop() {
+    if (map) map.remove();
+    map = null;
+    drawn = '';
+    el('rd-map').hidden = true;
+  }
+
+  function draw() {
+    var L = window.L;
+    var key = JSON.stringify(pins);
+    var points = [];
+    var taken = {};
+    var spot;
+    var n;
+    var i;
+    if (map && key === drawn) return;
+    drop();
+    el('rd-map').hidden = false;
+    map = L.map(el('rd-map'), { scrollWheelZoom: false });
+    map.attributionControl.setPrefix(false);
+    L.tileLayer(TILES, {
+      maxZoom: 19, attribution: '&copy; OpenStreetMap contributors', referrerPolicy: 'strict-origin-when-cross-origin'
+    }).addTo(map);
+    for (i = 0; i < pins.length; i++) {
+      points.push([pins[i][1], pins[i][2]]);
+      /* photos taken within a few metres sit side by side, so every number can be read */
+      spot = pins[i][1].toFixed(4) + ',' + pins[i][2].toFixed(4);
+      n = taken[spot] || 0;
+      taken[spot] = n + 1;
+      L.marker(points[i], {
+        icon: L.divIcon({
+          className: 'pin', html: String(pins[i][0]), iconSize: [28, 28],
+          iconAnchor: [14 - 30 * (n % 5), 14 - 30 * Math.floor(n / 5)]
+        }),
+        keyboard: false
+      }).addTo(map);
+    }
+    map.fitBounds(points, { padding: [24, 24], maxZoom: 17 });
+    drawn = key;
+  }
+
+  function update() {
+    var mine = seq;
+    if (!shown || !pins.length) {
+      drop();
+      return;
+    }
+    if (!window.L) say('Loading map…');
+    Lib('map', function (ok) {
+      if (mine !== seq || !shown || !pins.length || App.current() !== 'report') return;
+      try {
+        if (ok) draw();
+      } catch (e) {
+        ok = false;
+        drop();
+        if (window.console) console.log('map failed: ' + e.message);
+      }
+      say(ok ? '' : 'Map not available.');
+    });
+  }
+
+  function button() {
+    el('rd-map-btn').hidden = !pins.length;
+    el('rd-map-btn').textContent = shown ? 'Hide map' : 'Show map';
+  }
+
+  function render(photos) {
+    var i;
+    var p;
+    pins = [];
+    for (i = 0; photos && i < photos.length; i++) {
+      p = photos[i];
+      if (typeof p.lat === 'number' && typeof p.lon === 'number') pins.push([i + 1, p.lat, p.lon]);
+    }
+    button();
+    if (shown) update();
+  }
+
+  function toggle() {
+    shown = !shown;
+    seq++;
+    say('');
+    button();
+    update();
+  }
+
+  function reset() {
+    shown = false;
+    seq++;
+    pins = [];
+    drop();
+    say('');
+    button();
+  }
+
+  window.addEventListener('load', function () { el('rd-map-btn').onclick = toggle; });
+
+  return { render: render, reset: reset };
+}());
+
+/* ---------- edit code, ADMIN reopen / void ---------- */
+var Actions = (function () {
+  var ARM_MS = 4000;
+  var el = Ui.el;
+  var can = {};
+  var panel = '';        /* '', 'ask', 'code', 'reopen', 'void' */
+  var sent = null;       /* {names, until} of the request made on this screen */
+  var none = false;      /* the last request reached nobody */
+  var busy = false;
+  var armed = null;      /* timer while the second tap is awaited */
+  var reportId = '';
+  var seq = 0;           /* changes when the report on screen changes */
+  var tick = null;
+
+  var ADMIN = {
+    reopen: {
+      fn: 'reportReopen', label: 'Reopen', again: 'Tap again to reopen',
+      note: 'The report goes back to the vendor and all signatures are cancelled.'
+    },
+    'void': {
+      fn: 'reportVoid', label: 'Void', again: 'Tap again to void',
+      note: 'The report is cancelled for good. This cannot be undone.'
+    }
+  };
+
+  function allowed(p) {
+    if (p === 'ask' || p === 'code') return !!can.request_edit;
+    return !!can[p];
+  }
+
+  function disarm() {
+    if (armed) clearTimeout(armed);
+    armed = null;
+  }
+
+  function left() {
+    var ms;
+    if (!sent) return '';
+    ms = sent.until - Date.now();
+    return ms > 0 ? Math.ceil(ms / 60000) + ' min left to use the code.' : 'The code has expired. Request a new one.';
+  }
+
+  function paintLeft() {
+    el('ec-left').textContent = left();
+    el('ec-left').hidden = !sent;
+  }
+
+  function paint() {
+    var a = ADMIN[panel];
+    var buttons = ['ec-send', 'ec-reason-cancel', 'ec-use', 'ec-code-cancel', 'ad-go', 'ad-cancel',
+      'ec-request', 'ec-have', 'ad-reopen', 'ad-void'];
+    var i;
+    if (panel && !allowed(panel)) panel = '';
+    el('ec-request').hidden = !can.request_edit || panel === 'ask';
+    el('ec-have').hidden = !can.request_edit || panel === 'code';
+    el('ec-none').hidden = !(can.request_edit && none);
+    el('ec-reason-form').hidden = panel !== 'ask';
+    el('ec-code-form').hidden = panel !== 'code';
+    el('ad-reopen').hidden = !can.reopen || !!a;
+    el('ad-void').hidden = !can['void'] || !!a;
+    el('ad-form').hidden = !a;
+    el('ec-sent').textContent = sent ? 'Code sent to: ' + sent.names.join(', ') : '';
+    el('ec-sent').hidden = !sent;
+    paintLeft();
+    if (tick) clearInterval(tick);
+    tick = panel === 'code' && sent ? setInterval(paintLeft, 5000) : null;
+    for (i = 0; i < buttons.length; i++) el(buttons[i]).disabled = busy;
+    el('ec-send').textContent = busy && panel === 'ask' ? 'Sending…' : 'Send request';
+    el('ec-use').textContent = busy && panel === 'code' ? 'Checking…' : 'Use code';
+    if (a) {
+      el('ad-title').textContent = a.label;
+      el('ad-note').textContent = a.note;
+      el('ad-go').textContent = busy ? 'Saving…' : (armed ? a.again : a.label);
+      el('ad-go').className = 'btn btn-danger' + (armed ? ' armed' : '');
+    }
+    el('ec-reason').readOnly = el('ec-code').readOnly = el('ad-reason').readOnly = busy;
+  }
+
+  function show(p) {
+    disarm();
+    panel = p;
+    none = false;
+    Ui.fieldError('ec', 'reason', '');
+    Ui.fieldError('ec', 'code', '');
+    Ui.fieldError('ad', 'reason', '');
+    Detail.message('');
+    Banner.hide();
+    paint();
+  }
+
+  /* another report, or this one in a new state */
+  function reset() {
+    seq++;
+    disarm();
+    reportId = '';
+    panel = '';
+    sent = null;
+    none = false;
+    busy = false;
+    can = {};
+    el('ec-reason').value = '';
+    el('ec-code').value = '';
+    el('ad-reason').value = '';
+    Ui.fieldError('ec', 'reason', '');
+    Ui.fieldError('ec', 'code', '');
+    Ui.fieldError('ad', 'reason', '');
+    paint();
+  }
+
+  function render(r) {
+    can = (r && r.can) || {};
+    reportId = r ? r.report_id : '';
+    paint();
+    return !!(can.request_edit || can.reopen || can['void']);
+  }
+
+  function top(text) {
+    Detail.message(text);
+    window.scrollTo(0, 0);
+  }
+
+  /* the change may have worked although the answer says otherwise: read first */
+  function checkThen(mine, text) {
+    Detail.reload(function (ok) {
+      if (mine !== seq) return;
+      busy = false;
+      paint();
+      top(ok ? text : 'Could not check the result. Tap Try again and look at the status.');
+    });
+  }
+
+  /* one silent call; the answer is dropped when another report is on screen */
+  function call(fn, data, answered) {
+    var mine = seq;
+    busy = true;
+    disarm();
+    Detail.message('');
+    Banner.hide();
+    paint();
+    rpc(fn, data, function (res) {
+      if (mine !== seq) return;
+      answered(res, mine);
+    }, { silent: true });
+  }
+
+  function request(ev) {
+    var reason = Ui.trim(el('ec-reason').value);
+    ev.preventDefault();
+    if (busy) return false;
+    Ui.fieldError('ec', 'reason', reason ? '' : 'Enter a reason.');
+    if (!reason) return false;
+    call('editCodeRequest', { report_id: reportId, reason: reason }, function (res, mine) {
+      var names;
+      busy = false;
+      if (res.ok && res.data) {
+        names = res.data.sent_to || [];
+        sent = names.length ? { names: names, until: Date.now() + (res.data.ttl_s || 600) * 1000 } : null;
+        panel = names.length ? 'code' : '';
+        none = !names.length;
+        el('ec-reason').value = '';
+        el('ec-code').value = '';
+        paint();
+      } else if (res.err === 'Invalid' && res.detail === 'too_soon') {
+        Ui.fieldError('ec', 'reason', 'Please wait before you ask again (one request a minute, 3 an hour).');
+        paint();
+      } else if (res.err === 'Invalid') {
+        Ui.fieldError('ec', 'reason', 'Enter a reason (max 500 characters).');
+        paint();
+      } else if (res.err === 'Conflict') {
+        busy = true;
+        checkThen(mine, 'This report was changed. Check its status.');
+      } else {
+        Ui.fieldError('ec', 'reason', res.err === 'Forbidden'
+          ? 'Only the person who created the report can ask.'
+          : 'Not confirmed. A code may have been sent: tap I have a code, or try again later.');
+        paint();
+      }
+    });
+    return false;
+  }
+
+  function use(ev) {
+    var code = el('ec-code').value.replace(/\s+/g, '');
+    var good = /^\d{6}$/.test(code);
+    ev.preventDefault();
+    if (busy) return false;
+    Ui.fieldError('ec', 'code', good ? '' : 'Enter the 6 digits.');
+    if (!good) return false;
+    call('editCodeUse', { report_id: reportId, code: code }, function (res, mine) {
+      if (res.ok && res.data) {
+        Detail.apply(res.data);
+        top('The report is open for editing again (' + Reports.statusText(res.data.status, res.data.rev) +
+          '). All signatures are cancelled.');
+      } else if (res.err === 'Invalid' && res.detail === 'code') {
+        busy = false;
+        Ui.fieldError('ec', 'code', 'Wrong code. Check it and try again.');
+        paint();
+      } else if (res.err === 'Invalid') {
+        sent = null;
+        el('ec-code').value = '';
+        Ui.fieldError('ec', 'code', 'This code has expired or was cancelled. Request a new one.');
+        checkThen(mine, 'This code has expired or was cancelled. Request a new one.');
+      } else {
+        checkThen(mine, 'The code was not confirmed. Check the status; if it has not changed, try again.');
+      }
+    });
+    return false;
+  }
+
+  function admin(ev) {
+    var p = panel;
+    var a = ADMIN[p];
+    var reason = Ui.trim(el('ad-reason').value);
+    ev.preventDefault();
+    if (busy || !a) return false;
+    Ui.fieldError('ad', 'reason', reason ? '' : 'Enter a reason.');
+    if (!reason) {
+      disarm();
+      paint();
+      return false;
+    }
+    if (!armed) {
+      armed = setTimeout(function () { armed = null; paint(); }, ARM_MS);
+      paint();
+      return false;
+    }
+    call(a.fn, { report_id: reportId, reason: reason }, function (res, mine) {
+      if (res.ok && res.data) {
+        Detail.apply(res.data);
+        top(p === 'void'
+          ? 'Report voided.'
+          : 'Reopened. The report is back with the vendor (' + Reports.statusText(res.data.status, res.data.rev) + ').');
+      } else if (res.err === 'Invalid' && res.detail === 'reason') {
+        busy = false;
+        Ui.fieldError('ad', 'reason', 'Enter a reason (max 500 characters).');
+        paint();
+      } else {
+        checkThen(mine, 'Not confirmed. Check the status; if it has not changed, try again.');
+      }
+    });
+    return false;
+  }
+
+  window.addEventListener('load', function () {
+    el('ec-request').onclick = function () { show('ask'); };
+    el('ec-have').onclick = function () { show('code'); };
+    el('ec-reason-cancel').onclick = el('ec-code-cancel').onclick = el('ad-cancel').onclick = function () { show(''); };
+    el('ad-reopen').onclick = function () { el('ad-reason').value = ''; show('reopen'); };
+    el('ad-void').onclick = function () { el('ad-reason').value = ''; show('void'); };
+    el('ec-reason-form').onsubmit = request;
+    el('ec-code-form').onsubmit = use;
+    el('ad-form').onsubmit = admin;
+    el('ec-reason').oninput = function () { Ui.fieldError('ec', 'reason', ''); };
+    el('ec-code').oninput = function () { Ui.fieldError('ec', 'code', ''); };
+    el('ad-reason').oninput = function () {
+      Ui.fieldError('ad', 'reason', '');
+      if (armed) { disarm(); paint(); }
+    };
+  });
+
+  return { render: render, reset: reset };
+}());
+
+/* ---------- signature pad ---------- */
+/*
+ * Strokes are kept as points relative to the box width, so the ink survives a
+ * rotate or resize and the PNG is drawn at its own size.
+ */
+var SigPad = (function () {
+  var RATIO = 0.56;        /* height / width */
+  var PEN = 0.008;         /* pen width / width */
+  var MIN_INK = 0.05;      /* shorter than this is a stray tap, not a signature */
+  var PNG_W = 800;
+  var MAX_B64 = 200000;
+
+  var canvas = null;
+  var strokes = [];
+  var length = 0;
+  var active = null;       /* pointer or touch id of the stroke being drawn */
+  var locked = false;
+  var width = 0;
+
+  function paint(ctx, w, from, to) {
+    ctx.beginPath();
+    ctx.moveTo(from[0] * w, from[1] * w);
+    ctx.lineTo(to[0] * w, to[1] * w);
+    ctx.stroke();
+  }
+
+  function dot(ctx, w, p) {
+    ctx.beginPath();
+    ctx.arc(p[0] * w, p[1] * w, PEN * w / 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function pen(ctx, w) {
+    ctx.strokeStyle = '#0b1f4d';
+    ctx.fillStyle = '#0b1f4d';
+    ctx.lineWidth = PEN * w;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+  }
+
+  function paintAll(ctx, w) {
+    var i;
+    var j;
+    pen(ctx, w);
+    for (i = 0; i < strokes.length; i++) {
+      dot(ctx, w, strokes[i][0]);
+      for (j = 1; j < strokes[i].length; j++) paint(ctx, w, strokes[i][j - 1], strokes[i][j]);
+    }
+  }
+
+  /* fits the drawing surface to the box as it is now and draws the ink again */
+  function size() {
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var ctx;
+    var h;
+    width = canvas.clientWidth;
+    if (!width) return;
+    h = Math.round(width * RATIO);
+    canvas.style.height = h + 'px';
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(h * dpr);
+    ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    paintAll(ctx, width);
+  }
+
+  function point(src) {
+    var r = canvas.getBoundingClientRect();
+    return [(src.clientX - r.left) / r.width, (src.clientY - r.top) / r.width];
+  }
+
+  function begin(id, src) {
+    var p;
+    var ctx;
+    if (locked || active !== null) return;
+    /* close the keyboard, so the box does not move under the finger later */
+    if (document.activeElement && document.activeElement.blur && document.activeElement !== document.body) {
+      document.activeElement.blur();
+    }
+    active = id;
+    p = point(src);
+    strokes.push([p]);
+    ctx = canvas.getContext('2d');
+    pen(ctx, width);
+    dot(ctx, width, p);
+  }
+
+  function draw(id, src) {
+    var s;
+    var p;
+    var last;
+    var ctx;
+    if (locked || active !== id || !strokes.length) return;
+    s = strokes[strokes.length - 1];
+    last = s[s.length - 1];
+    p = point(src);
+    length += Math.sqrt((p[0] - last[0]) * (p[0] - last[0]) + (p[1] - last[1]) * (p[1] - last[1]));
+    s.push(p);
+    ctx = canvas.getContext('2d');
+    pen(ctx, width);
+    paint(ctx, width, last, p);
+  }
+
+  function end(id) { if (active === id) active = null; }
+
+  function clear() {
+    strokes = [];
+    length = 0;
+    active = null;
+    size();
+  }
+
+  function render(w) {
+    var out = document.createElement('canvas');
+    var ctx;
+    var url;
+    out.width = w;
+    out.height = Math.round(w * RATIO);
+    ctx = out.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, out.width, out.height);
+    paintAll(ctx, w);
+    url = out.toDataURL('image/png');
+    return url.slice(url.indexOf(',') + 1);
+  }
+
+  function png() {
+    var b64 = render(PNG_W);
+    return b64.length > MAX_B64 ? render(PNG_W / 2) : b64;
+  }
+
+  function stop(ev) { if (ev.cancelable) ev.preventDefault(); }
+
+  function eachTouch(ev, fn) {
+    var i;
+    for (i = 0; i < ev.changedTouches.length; i++) fn(ev.changedTouches[i]);
+  }
+
+  function init(node) {
+    var hard = { passive: false };
+    canvas = node;
+    /* the page must not scroll or zoom while drawing (older iOS ignores touch-action) */
+    canvas.addEventListener('touchstart', stop, hard);
+    canvas.addEventListener('touchmove', stop, hard);
+    if (window.PointerEvent) {
+      canvas.addEventListener('pointerdown', function (ev) {
+        if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+        stop(ev);
+        begin(ev.pointerId, ev);
+        try { canvas.setPointerCapture(ev.pointerId); } catch (e) {}
+      });
+      canvas.addEventListener('pointermove', function (ev) { draw(ev.pointerId, ev); });
+      canvas.addEventListener('pointerup', function (ev) { end(ev.pointerId); });
+      canvas.addEventListener('pointercancel', function (ev) { end(ev.pointerId); });
+      canvas.addEventListener('lostpointercapture', function (ev) { end(ev.pointerId); });
+    } else {
+      canvas.addEventListener('touchstart', function (ev) { eachTouch(ev, function (t) { begin(t.identifier, t); }); });
+      canvas.addEventListener('touchmove', function (ev) { eachTouch(ev, function (t) { draw(t.identifier, t); }); });
+      canvas.addEventListener('touchend', function (ev) { eachTouch(ev, function (t) { end(t.identifier); }); });
+      canvas.addEventListener('touchcancel', function (ev) { eachTouch(ev, function (t) { end(t.identifier); }); });
+      canvas.addEventListener('mousedown', function (ev) { if (ev.button === 0) { stop(ev); begin('mouse', ev); } });
+      window.addEventListener('mousemove', function (ev) { draw('mouse', ev); });
+      window.addEventListener('mouseup', function () { end('mouse'); });
+    }
+  }
+
+  return {
+    init: init,
+    size: size,
+    clear: clear,
+    png: png,
+    empty: function () { return length < MIN_INK; },
+    lock: function (on) { locked = on; if (on) active = null; }
+  };
+}());
+
+var Sign = (function () {
+  var PARTIES = [['VENDOR', 'Vendor / Subcontractor'], ['SINOPEC', 'Sinopec'], ['PTT', 'PTT / WTL']];
+  var DECISION_TEXT = {
+    SUBMIT: 'Submitted',
+    ACCEPT: 'Accepted',
+    ACCEPT_COMMENT: 'Accepted with comment',
+    REJECT: 'Rejected'
+  };
+  var DECISION_BADGE = { SUBMIT: 'ok', ACCEPT: 'ok', ACCEPT_COMMENT: 'warn', REJECT: 'bad' };
+  var FIELDS = ['signer_name', 'signer_position', 'decision', 'comment', 'reviewed', 'png_b64'];
+  var FIELD_TEXT = {
+    signer_name: 'Enter your name (max 100 characters).',
+    signer_position: 'Enter your position (max 100 characters).',
+    decision: 'Choose a decision.',
+    comment: 'Enter a comment (max 1000 characters).',
+    reviewed: 'Tick the box after you have reviewed the report.',
+    png_b64: 'Draw your signature in the box.'
+  };
+  /* reportSubmit may answer Invalid with one of these: shown on the "Before submit" list */
+  var CHECK_TEXT = {
+    photos: 'The server has no photo for this report.',
+    rfi: 'The server has no RFI for this report. Set it again.',
+    sinopec: 'No active Sinopec signer. Choose signers again.',
+    ptt: 'No active PTT / WTL signer. Choose signers again.'
+  };
+  var CHANGED = 'This report was changed or already signed. Reload and review it again.';
+  var GEO_MS = 5000;
+
+  var el = Ui.el;
+  var open = null;        /* the modal: {kind, report_id, hash, sig_id, lat, lon, busy, unsure, dead} */
+  var scrollBack = 0;
+  var imagesFor = '';     /* report the images belong to */
+  var images = {};        /* sig_id -> base64, '' = asked, none */
+  var imagesBusy = false;
+  var toSignSeq = 0;
+  var shownReport = null; /* the complete report on screen */
+  var scanned = false;    /* the QR of this page load was used */
+
+  function me() { return App.user() || {}; }
+
+  function partyLabel(p) {
+    var i;
+    for (i = 0; i < PARTIES.length; i++) if (PARTIES[i][0] === p) return PARTIES[i][1];
+    return p;
+  }
+
+  function decisionText(d) { return DECISION_TEXT[d] || d; }
+
+  function signatures(r) { return (r && r.signatures) || []; }
+
+  /* ---------- signatures block ---------- */
+  function isLive(r, s) { return !s.voided && Number(s.rev) === Number(r.rev || 0); }
+
+  function signatureDetails(box, s) {
+    var badge = Ui.node('p');
+    badge.appendChild(Ui.node('span', 'badge ' + (DECISION_BADGE[s.decision] || ''), decisionText(s.decision)));
+    box.appendChild(badge);
+    box.appendChild(Ui.node('strong', 'line', s.signer_name));
+    box.appendChild(Ui.node('span', 'line muted', [s.signer_position, s.company].join(' · ')));
+    box.appendChild(Ui.node('span', 'line muted', Ui.when(s.signed_at)));
+    if (s.comment) box.appendChild(Ui.node('p', 'sig-comment', s.comment));
+  }
+
+  function liveRow(r, party) {
+    var box = Ui.node('div', 'sig');
+    var list = signatures(r);
+    var found = null;
+    var img;
+    var i;
+    for (i = 0; i < list.length; i++) if (list[i].party === party[0] && isLive(r, list[i])) found = list[i];
+    box.setAttribute('data-party', party[0]);
+    box.appendChild(Ui.node('h3', '', party[1]));
+    if (!found) {
+      box.appendChild(Ui.node('p', 'muted', 'Not signed'));
+      return box;
+    }
+    img = Ui.node('img', 'sig-img');
+    img.alt = 'Signature of ' + found.signer_name;
+    img.setAttribute('data-sig-img', found.sig_id);
+    img.hidden = !images[found.sig_id];
+    if (images[found.sig_id]) img.src = 'data:image/png;base64,' + images[found.sig_id];
+    box.appendChild(img);
+    signatureDetails(box, found);
+    return box;
+  }
+
+  function historyRow(s) {
+    var box = Ui.node('div', 'sig old');
+    box.appendChild(Ui.node('h3', '', 'Revision ' + (s.rev || 0) + ' · ' + partyLabel(s.party)));
+    signatureDetails(box, s);
+    return box;
+  }
+
+  function renderSignatures(r) {
+    var box = el('rd-sigs');
+    var body = el('rd-sigs-body');
+    var list = signatures(r);
+    var old = [];
+    var i;
+    body.innerHTML = '';
+    box.hidden = !list.length && r.status === 'DRAFT';
+    if (box.hidden) return;
+    for (i = 0; i < PARTIES.length; i++) body.appendChild(liveRow(r, PARTIES[i]));
+    for (i = list.length - 1; i >= 0; i--) if (!isLive(r, list[i])) old.push(list[i]);
+    if (!old.length) return;
+    body.appendChild(Ui.node('h2', 'history', 'History'));
+    for (i = 0; i < old.length; i++) body.appendChild(historyRow(old[i]));
+  }
+
+  function applyImages() {
+    var imgs = el('rd-sigs').querySelectorAll('img[data-sig-img]');
+    var b64;
+    var i;
+    for (i = 0; i < imgs.length; i++) {
+      b64 = images[imgs[i].getAttribute('data-sig-img')];
+      if (!b64 || imgs[i].getAttribute('src')) continue;
+      imgs[i].src = 'data:image/png;base64,' + b64;
+      imgs[i].hidden = false;
+    }
+  }
+
+  function loadImages(r) {
+    var list = signatures(r);
+    var want = [];
+    var id = r.report_id;
+    var i;
+    if (imagesBusy || App.current() !== 'report') return;
+    for (i = 0; i < list.length; i++) {
+      if (isLive(r, list[i]) && images[list[i].sig_id] === undefined) want.push(list[i].sig_id);
+    }
+    if (!want.length) return;
+    imagesBusy = true;
+    rpc('signatureImages', { report_id: id }, function (res) {
+      var j;
+      imagesBusy = false;
+      if (id !== imagesFor || !res.ok || !res.data) return;
+      for (j = 0; j < want.length; j++) images[want[j]] = res.data[want[j]] || '';
+      applyImages();
+    }, { silent: true });
+  }
+
+  /* the comment that sent this revision back */
+  function renderReject(r) {
+    var box = el('rd-reject');
+    var list = signatures(r);
+    var found = null;
+    var i;
+    if (r.status === 'DRAFT' && r.rev > 0) {
+      for (i = 0; i < list.length; i++) {
+        if (list[i].decision === 'REJECT' && Number(list[i].rev) === r.rev - 1) found = list[i];
+      }
+    }
+    box.hidden = !found;
+    box.innerHTML = '';
+    if (!found) return;
+    box.appendChild(Ui.node('strong', 'line', 'Rejected by ' + found.signer_name + ' (' + partyLabel(found.party) + ')'));
+    box.appendChild(Ui.node('span', 'line sig-comment', found.comment));
+  }
+
+  /*
+   * Called by Detail on every render. r = report from reportGet, or null while
+   * it is not complete; ready = every "Before submit" item is done.
+   */
+  function render(r, ready) {
+    var can = (r && r.can) || {};
+    el('rd-submit').hidden = !can.submit;
+    el('rd-submit').disabled = !ready;
+    el('rd-submit').textContent = 'Submit and sign';
+    el('rd-sign').hidden = !can.sign;
+    el('rd-todo').hidden = !can.sign;
+    shownReport = r;
+    el('rd-qr').hidden = !(r && r.qr_url && r.status !== 'VOID');
+    el('rd-actions').hidden = !(Actions.render(r) || can.sign);
+    MapView.render(r ? r.photos : null);
+    if (!r) {
+      el('rd-sigs').hidden = true;
+      el('rd-reject').hidden = true;
+      return;
+    }
+    if (r.report_id !== imagesFor) {
+      imagesFor = r.report_id;
+      images = {};
+    }
+    renderReject(r);
+    renderSignatures(r);
+    loadImages(r);
+  }
+
+  /* another report, or a new state of it: forms and map start again */
+  function reset() {
+    Actions.reset();
+    MapView.reset();
+  }
+
+  /* a fresh load of the report may try the missing images again */
+  function reloaded() {
+    var k;
+    for (k in images) if (images.hasOwnProperty(k) && !images[k]) delete images[k];
+  }
+
+  /* ---------- modal ---------- */
+  function decision() {
+    var r = document.querySelectorAll('input[name=sm-decision]');
+    var i;
+    for (i = 0; i < r.length; i++) if (r[i].checked) return r[i].value;
+    return '';
+  }
+
+  function decisionChanged() {
+    var d = decision();
+    el('sm-reject-note').hidden = d !== 'REJECT';
+    el('sm-comment-label').textContent = d === 'REJECT' || d === 'ACCEPT_COMMENT' ? 'Comment (required)' : 'Comment (optional)';
+    Ui.fieldError('sm', 'decision', '');
+  }
+
+  function showError(msg, reload) {
+    el('sm-error').textContent = msg || '';
+    el('sm-error').hidden = !msg;
+    el('sm-reload').hidden = !reload;
+    if (msg && el('sm-error').scrollIntoView) el('sm-error').scrollIntoView(false);
+  }
+
+  function setBusy(on) {
+    var nodes = el('sm-form').querySelectorAll('input, textarea, button');
+    var i;
+    if (open) open.busy = on;
+    for (i = 0; i < nodes.length; i++) nodes[i].disabled = on;
+    el('sm-save').disabled = on || !!(open && open.dead);
+    el('sm-save').textContent = on ? 'Saving…' : 'Save';
+    SigPad.lock(on);
+  }
+
+  /* one try, never waited for */
+  function locate(m) {
+    if (!navigator.geolocation || !navigator.geolocation.getCurrentPosition) return;
+    try {
+      navigator.geolocation.getCurrentPosition(function (pos) {
+        var c = pos && pos.coords;
+        if (!c || !isFinite(c.latitude) || !isFinite(c.longitude)) return;
+        m.lat = c.latitude;
+        m.lon = c.longitude;
+      }, function () {}, { enableHighAccuracy: true, timeout: GEO_MS, maximumAge: 60000 });
+    } catch (e) {
+      if (window.console) console.log('location unavailable: ' + e.message);
+    }
+  }
+
+  /* kind = 'submit' or 'sign'; the hash is the one of the report on screen */
+  function openModal(r, kind) {
+    var u = me();
+    var radios = document.querySelectorAll('input[name=sm-decision]');
+    var i;
+    scrollBack = window.pageYOffset || 0;
+    open = {
+      kind: kind, report_id: r.report_id, hash: r.content_hash, sig_id: Reports.newId(),
+      lat: null, lon: null, busy: false, unsure: false, dead: false
+    };
+    Banner.hide();
+    el('sm-title').textContent = kind === 'submit'
+      ? 'Submit and sign'
+      : 'Sign for ' + (r.status === 'PENDING_PTT' ? 'PTT / WTL' : 'Sinopec');
+    el('sm-number').textContent = r.display_no + ' · ' + r.title;
+    el('sm-signer_name').value = u.full_name || '';
+    el('sm-signer_position').value = u.position || '';
+    el('sm-comment').value = '';
+    el('sm-reviewed').checked = false;
+    for (i = 0; i < radios.length; i++) radios[i].checked = false;
+    el('f-sm-decision').hidden = kind === 'submit';
+    decisionChanged();
+    Ui.showErrors('sm', FIELDS, {});
+    showError('', false);
+    setBusy(false);
+    document.documentElement.classList.add('modal-open');
+    el('sm').hidden = false;
+    el('sm').scrollTop = 0;
+    SigPad.clear();
+    locate(open);
+  }
+
+  function close() {
+    if (!open) return;
+    open = null;
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    el('sm').hidden = true;
+    document.documentElement.classList.remove('modal-open');
+    window.scrollTo(0, scrollBack);
+  }
+
+  function cancel() {
+    var unsure;
+    if (!open || open.busy) return;
+    unsure = open.unsure || open.dead;
+    close();
+    /* an unanswered or refused save: the stored state may differ from the screen */
+    if (unsure) Detail.reload();
+  }
+
+  function reloadReport() {
+    close();
+    window.scrollTo(0, 0);
+    Detail.reload();
+  }
+
+  function values() {
+    return {
+      signer_name: Ui.trim(el('sm-signer_name').value),
+      signer_position: Ui.trim(el('sm-signer_position').value),
+      decision: open.kind === 'sign' ? decision() : '',
+      comment: Ui.trim(el('sm-comment').value),
+      reviewed: el('sm-reviewed').checked
+    };
+  }
+
+  function check(v) {
+    var errs = {};
+    if (!v.signer_name) errs.signer_name = FIELD_TEXT.signer_name;
+    if (!v.signer_position) errs.signer_position = FIELD_TEXT.signer_position;
+    if (open.kind === 'sign' && !v.decision) errs.decision = FIELD_TEXT.decision;
+    if (!v.comment && (v.decision === 'REJECT' || v.decision === 'ACCEPT_COMMENT')) errs.comment = 'Enter a comment.';
+    if (!v.reviewed) errs.reviewed = FIELD_TEXT.reviewed;
+    if (SigPad.empty()) errs.png_b64 = FIELD_TEXT.png_b64;
+    return errs;
+  }
+
+  /* what the server stored, which after a retry may be the first try */
+  function doneText(m, r) {
+    var list = signatures(r);
+    var mine = null;
+    var status = Reports.statusText(r.status, r.rev);
+    var i;
+    for (i = 0; i < list.length; i++) if (list[i].sig_id === m.sig_id) mine = list[i];
+    if (mine && mine.decision === 'REJECT') return 'Rejected. The report went back to the vendor. Status: ' + status + '.';
+    if (m.kind === 'submit') return 'Submitted. Status: ' + status + '.';
+    return 'Signed' + (mine ? ': ' + decisionText(mine.decision) : '') + '. Status: ' + status + '.';
+  }
+
+  function answered(m, res) {
+    var detail = res.detail;
+    if (open !== m) return;
+    setBusy(false);
+    if (res.ok && res.data) {
+      close();
+      Detail.apply(res.data);
+      Detail.message(doneText(m, res.data));
+    } else if (res.err === 'Conflict') {
+      m.dead = true;
+      el('sm-save').disabled = true;
+      showError(CHANGED, true);
+    } else if (res.err === 'Invalid' && detail === 'hash_mismatch') {
+      m.dead = true;
+      el('sm-save').disabled = true;
+      showError('This report no longer matches what was signed. Contact the admin.', true);
+    } else if (res.err === 'Invalid' && m.kind === 'submit' && CHECK_TEXT[detail]) {
+      close();
+      Detail.checkFailed(detail, CHECK_TEXT[detail]);
+    } else if (res.err === 'Invalid' && FIELDS.indexOf(detail) !== -1) {
+      var errs = {};
+      errs[detail] = FIELD_TEXT[detail];
+      Ui.showErrors('sm', FIELDS, errs);
+    } else if (res.err === 'Invalid' && (detail === 'lat' || detail === 'lon')) {
+      m.lat = null;
+      m.lon = null;
+      showError('The location was not accepted and is left out. Tap Save again.', false);
+    } else if (res.err === 'Invalid') {
+      showError('Some details are not valid. Reload and try again.', true);
+    } else if (res.err === 'Forbidden' || res.err === 'NotFound') {
+      m.dead = true;
+      el('sm-save').disabled = true;
+      showError('You cannot sign this report now. Reload and check it.', true);
+    } else {
+      m.unsure = true;
+      showError(res.err === 'Busy'
+        ? 'The server is busy. Your signature is still here. Tap Save to try again.'
+        : 'Not confirmed. Your signature is still here. Check your connection and tap Save to try again.', false);
+    }
+  }
+
+  function save(ev) {
+    var m = open;
+    var v;
+    var data;
+    if (ev && ev.preventDefault) ev.preventDefault();
+    if (!m || m.busy || m.dead) return false;
+    v = values();
+    showError('', false);
+    if (Ui.showErrors('sm', FIELDS, check(v))) return false;
+    data = {
+      report_id: m.report_id, sig_id: m.sig_id, content_hash: m.hash, png_b64: SigPad.png(),
+      signer_name: v.signer_name, signer_position: v.signer_position, comment: v.comment,
+      reviewed: v.reviewed, lat: m.lat, lon: m.lon
+    };
+    if (m.kind === 'sign') data.decision = v.decision;
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    setBusy(true);
+    rpc(m.kind === 'submit' ? 'reportSubmit' : 'signSubmit', data, function (res) { answered(m, res); }, { silent: true });
+    return false;
+  }
+
+  /* ---------- buttons on the report ---------- */
+  function startSubmit() {
+    Detail.message('');
+    Banner.hide();
+    /* after a change made on this screen the report is read again for its new hash */
+    if (Detail.stale()) el('rd-submit').textContent = 'Loading…';
+    Detail.fresh(function (r) {
+      if (r && r.can && r.can.submit && Detail.ready()) openModal(r, 'submit');
+    });
+  }
+
+  function startSign() {
+    Detail.message('');
+    Detail.fresh(function (r) {
+      if (r && r.can && r.can.sign) openModal(r, 'sign');
+    });
+  }
+
+  /* ---------- QR landing ---------- */
+  function homeMsg(text) {
+    el('home-msg').textContent = text || '';
+    el('home-msg').hidden = !text;
+  }
+
+  /* called when an ACTIVE user reaches Home: opens the scanned report, once */
+  function landing() {
+    var q = BOOT.pending && BOOT.pending.q;
+    if (!q || scanned) return;
+    scanned = true;
+    homeMsg('Opening the scanned report…');
+    rpc('reportByQr', { q: q }, function (res) {
+      /* the user has gone somewhere else meanwhile: leave them there */
+      if (App.current() !== 'home') return;
+      if (res.ok && res.data) {
+        homeMsg('');
+        Detail.open(res.data.report_id);
+      } else {
+        homeMsg(res.err === 'NotFound'
+          ? 'This report was not found, or you cannot open it.'
+          : 'The scanned report could not be opened. Scan the code again.');
+      }
+    }, { silent: true });
+  }
+
+  /* ---------- Home: To sign ---------- */
+  function home(u) {
+    var seq = ++toSignSeq;
+    var b = el('home-tosign');
+    var on = u.role === 'CONTRACTOR' || u.role === 'OWNER';
+    b.hidden = !on;
+    b.textContent = 'To sign';
+    if (!on) return;
+    rpc('reportList', { to_sign: true }, function (res) {
+      if (seq !== toSignSeq || !res.ok || !res.data) return;
+      b.textContent = 'To sign (' + res.data.length + ')';
+    }, { silent: true });
+  }
+
+  App.onLeave('report', function () {
+    close();
+    QrView.close();
+  });
+
+  window.addEventListener('load', function () {
+    var radios = document.querySelectorAll('input[name=sm-decision]');
+    var i;
+    SigPad.init(el('sm-pad'));
+    for (i = 0; i < radios.length; i++) radios[i].onchange = decisionChanged;
+    /* an error goes away as soon as its field is touched */
+    el('sm-signer_name').oninput = function () { Ui.fieldError('sm', 'signer_name', ''); };
+    el('sm-signer_position').oninput = function () { Ui.fieldError('sm', 'signer_position', ''); };
+    el('sm-comment').oninput = function () { Ui.fieldError('sm', 'comment', ''); };
+    el('sm-reviewed').onchange = function () { Ui.fieldError('sm', 'reviewed', ''); };
+    el('sm-pad').addEventListener(window.PointerEvent ? 'pointerdown' : 'touchstart', function () {
+      Ui.fieldError('sm', 'png_b64', '');
+    });
+    el('sm-form').onsubmit = save;
+    el('sm-clear').onclick = function () {
+      SigPad.clear();
+      Ui.fieldError('sm', 'png_b64', '');
+    };
+    el('sm-cancel').onclick = cancel;
+    el('sm-reload').onclick = reloadReport;
+    el('rd-submit').onclick = startSubmit;
+    el('rd-sign').onclick = startSign;
+    el('rd-qr').onclick = function () { if (shownReport) QrView.open(shownReport); };
+    el('home-tosign').onclick = function () { Banner.hide(); Reports.openList(true); };
+    window.addEventListener('resize', function () { if (open) SigPad.size(); });
+    window.addEventListener('orientationchange', function () {
+      setTimeout(function () { if (open) SigPad.size(); }, 300);
+    });
+  });
+
+  return { render: render, reset: reset, reloaded: reloaded, home: home, landing: landing };
+}());
+</script>

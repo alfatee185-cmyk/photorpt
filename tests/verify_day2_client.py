@@ -78,7 +78,12 @@ window.CALLS = []; window.MODE = {}; window.DETAIL = {}; window.SILENT = {}; win
       var t = String(d.text || '').toLowerCase();
       return S.reports.filter(function (r) { return (!d.status || r.status === d.status) && (!t || (r.report_no + ' ' + r.title + ' ' + r.station_kp).toLowerCase().indexOf(t) !== -1); });
     },
-    reportGet: function (d) { return find(S.reports, 'report_id', d.report_id); },
+    reportGet: function (d) {            /* Day 4 REV 03 b: Edit follows can.submit */
+      var r = find(S.reports, 'report_id', d.report_id);
+      if (r) r = JSON.parse(JSON.stringify(r));
+      if (r) r.can = { submit: role === 'VENDOR' && r.status === 'DRAFT' };
+      return r;
+    },
     reportCreate: function (d) {
       var r = find(S.reports, 'report_id', d.report_id);
       if (r) return r;

@@ -1,8 +1,8 @@
 <!--
   FILE    : ClientReports.html
   PROJECT : PhotoRpt — HtmlService client
-  REV     : 04
-  DATE    : 07/12/2026 11:45
+  REV     : 05
+  DATE    : 08/12/2026 09:00
   AUTHOR  : tp
   SUMMARY : Reports list and New / Edit report form. Detail is in ClientDetail.
             Contract day2-interface REV 01.
@@ -11,6 +11,7 @@
   Rev 02 | 07/12/2026 08:45 | qa: System/Package comes back when Discipline is changed back
   Rev 03 | 07/12/2026 11:00 | T19: [Take photos] and waiting badge on Detail
   Rev 04 | 07/12/2026 11:45 | T20: Detail moved to ClientDetail
+  Rev 05 | 08/12/2026 09:00 | T25: status in words (Revision n); "To sign" list mode
 -->
 <section id="view-reports" class="view wide" hidden>
   <button type="button" id="rl-back" class="btn btn-quiet">&larr; Home</button>
@@ -21,8 +22,8 @@
       <select id="rl-status">
         <option value="">All</option>
         <option value="DRAFT">Draft</option>
-        <option value="PENDING_SINOPEC">Waiting Sinopec</option>
-        <option value="PENDING_PTT">Waiting PTT / WTL</option>
+        <option value="PENDING_SINOPEC">Waiting for Sinopec</option>
+        <option value="PENDING_PTT">Waiting for PTT / WTL</option>
         <option value="COMPLETED">Completed</option>
         <option value="VOID">Void</option>
       </select>
@@ -92,8 +93,8 @@
 var Reports = (function () {
   var STATUS_LABEL = {
     DRAFT: 'Draft',
-    PENDING_SINOPEC: 'Waiting Sinopec',
-    PENDING_PTT: 'Waiting PTT / WTL',
+    PENDING_SINOPEC: 'Waiting for Sinopec',
+    PENDING_PTT: 'Waiting for PTT / WTL',
     COMPLETED: 'Completed',
     VOID: 'Void'
   };
@@ -104,6 +105,7 @@ var Reports = (function () {
 
   var el = Ui.el;
   var listSeq = 0;
+  var toSign = false;     /* the list shows only what waits for my signature */
   var editing = null;     /* report being edited; null = new */
   var formSeq = 0;
   var masters = null;
@@ -119,9 +121,16 @@ var Reports = (function () {
   var draft = null;       /* {user_id, report_id, values, sent} */
 
   /* ---------- helpers ---------- */
-  function statusText(s) { return STATUS_LABEL[s] || s; }
+  /* a draft with rev > 0 is a revision */
+  function statusText(s, rev) {
+    if (s === 'DRAFT' && rev > 0) return 'Revision ' + rev;
+    return STATUS_LABEL[s] || s;
+  }
 
-  function badge(s) { return Ui.node('span', 'badge ' + (STATUS_BADGE[s] || ''), statusText(s)); }
+  function badge(s, rev) {
+    var tone = s === 'DRAFT' && rev > 0 ? 'warn' : STATUS_BADGE[s] || '';
+    return Ui.node('span', 'badge ' + tone, statusText(s, rev));
+  }
 
   function newId() {
     var b = [];
@@ -169,7 +178,7 @@ var Reports = (function () {
     b.appendChild(Ui.node('strong', 'line', r.display_no));
     b.appendChild(Ui.node('span', 'line', r.title));
     b.appendChild(Ui.node('span', 'line muted', r.station_kp + ' · ' + Ui.when(r.inspection_at)));
-    line.appendChild(badge(r.status));
+    line.appendChild(badge(r.status, r.rev));
     b.appendChild(line);
     b.onclick = function () { Detail.open(r.report_id); };
     return b;
@@ -183,7 +192,8 @@ var Reports = (function () {
     el('rl-limit').hidden = true;
     el('rl-retry').hidden = true;
     el('rl-loading').hidden = false;
-    rpc('reportList', { status: el('rl-status').value, text: Ui.trim(el('rl-text').value) }, function (res) {
+    var query = toSign ? { to_sign: true } : { status: el('rl-status').value, text: Ui.trim(el('rl-text').value) };
+    rpc('reportList', query, function (res) {
       var i;
       if (seq !== listSeq) return;
       el('rl-loading').hidden = true;
@@ -197,9 +207,14 @@ var Reports = (function () {
     });
   }
 
-  function openList() {
+  /* mine: true = "To sign", false = all, left out = as last time (back from a report) */
+  function openList(mine) {
     var u = App.user() || {};
-    el('rl-title').textContent = u.role === 'VENDOR' ? 'My reports' : 'Reports';
+    if (mine !== undefined) toSign = mine;
+    if (u.role !== 'CONTRACTOR' && u.role !== 'OWNER') toSign = false;
+    el('rl-title').textContent = toSign ? 'To sign' : (u.role === 'VENDOR' ? 'My reports' : 'Reports');
+    el('rl-form').hidden = toSign;
+    el('rl-empty').textContent = toSign ? 'Nothing is waiting for your signature.' : 'No reports found.';
     App.show('reports');
     loadList();
   }
@@ -525,7 +540,7 @@ var Reports = (function () {
 
   function init() {
     el('home-new').onclick = openNew;
-    el('home-reports').onclick = function () { Banner.hide(); openList(); };
+    el('home-reports').onclick = function () { Banner.hide(); openList(false); };
     el('rl-back').onclick = function () { Banner.hide(); App.goHome(); };
     el('rl-form').onsubmit = function (ev) {
       ev.preventDefault();

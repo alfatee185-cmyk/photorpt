@@ -121,6 +121,11 @@ INIT = r"""
     var o = JSON.parse(JSON.stringify(r)), rf = r.rfi_id ? find(S.rfis, 'rfi_id', r.rfi_id) : null;
     o.photos = photosOf(r.report_id); o.photo_count = o.photos.length;
     o.rfi = rf; o.signers = S.signers[r.report_id] || { sinopec: [], ptt: [] }; o.limits = S.limits;
+    /* Day 4: the client takes workflow buttons from "can" */
+    var draft = r.status === 'DRAFT', mine = role === 'ADMIN' || (role === 'VENDOR' && r.created_by === uid);
+    o.can = { submit: draft && role === 'VENDOR', sign: false, edit_signers_sinopec: mine && (draft || r.status === 'PENDING_SINOPEC'),
+      edit_signers_ptt: mine && (draft || r.status.indexOf('PENDING') === 0), request_edit: mine && role === 'VENDOR' && !draft, reopen: role === 'ADMIN' && !draft, void: role === 'ADMIN' };
+    o.signatures = []; o.content_hash = 'h'; o.qr_url = 'https://app.test/exec?r=x&q=y'; o.completed_at = '';
     return o;
   }
   var JPG = 'data:image/jpeg;base64,';
@@ -968,7 +973,7 @@ def s_signers(br):
 
 def s_roles(br):
     cases = [("CONTRACTOR", "me2", T2, False), ("OWNER", "me3", T2, False), ("VIEWER", "me4", T2, False), ("VENDOR", "colleague", T2, False),
-             ("ADMIN", "adm", T2, True), ("VENDOR", "me", T3, False), ("ADMIN", "adm", T3, False)]
+             ("ADMIN", "adm", T2, True), ("VENDOR", "me", T3, True), ("ADMIN", "adm", T3, True)]  # Day 4: signers stay editable while waiting
     for role, uid, title, may_choose in cases:
         label = "%s %s on %s" % (role, uid, "draft" if title == T2 else "submitted")
         ui = Ui(br, role=role, uid=uid)
