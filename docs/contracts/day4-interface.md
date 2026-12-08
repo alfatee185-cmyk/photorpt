@@ -1,6 +1,6 @@
 # Day 4 interface contract (back ↔ front ↔ qa) — owned by main
 
-REV 04 · 2026-12-08 (REV 02 to 04 = clarifications at the end; they win over the text above). Spec: `docs/specs/photorpt-spec-v0.7.md` §6.2, §9, §13. Adds to day1 REV 04, day2 REV 03, day3 REV 02, which still apply. Change only through main.
+REV 05 · 2026-12-08 (REV 02 to 05 = clarifications at the end; they win over the text above). Spec: `docs/specs/photorpt-spec-v0.7.md` §6.2, §9, §13. Adds to day1 REV 04, day2 REV 03, day3 REV 02, which still apply. Change only through main.
 Scope: submit, signatures, reject → revision, one-time-code reopen (D37), ADMIN reopen / void, QR, review screen.
 Not today: PDF, JOBS rows, `qr.png` in Drive, report notices (submitted / signed / rejected / signer added), watchers, retry trigger. All Thu 10.
 
@@ -109,3 +109,10 @@ The SIGNATURES row is written before the status change, so a failed second write
 - Retry with the same sig_id, same report, same user, and the row is an orphan → run the normal checks, then finish the status change from the stored row (its decision, its file). No second row or file.
 - Any other sign or submit for that party and rev → the orphan gets voided_at first, so a party never has two live signatures in one rev.
 - The REVISE step gets the same care: a retry after a failure part-way must end in a correct state.
+
+## REV 05 clarifications (main, after T24b)
+
+- **Live signature = voided_at blank AND rev = the report's rev** (replaces "voided_at blank"). Applies to every reader of SIGNATURES, including the Thu 10 PDF.
+- Revise writes the report row first (rev + 1, DRAFT), then stamps voided_at. If stamping fails the call still succeeds; the next sign or submit stamps the rows.
+- The same-sig_id repair runs only while the row's content hash still matches. A retry whose row was already voided while the report still waits for that party → `Conflict`.
+- `reportVoid` keeps all signature rows, an orphan included: the report is dead, and the row is part of the record.

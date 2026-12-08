@@ -7,7 +7,7 @@ topic: day4-backend
 system: claude-code
 status: in-progress
 linked: [day3-backend]
-impl-ref: git:pending
+impl-ref: git:4f48b12 (T24); T24b pending
 ---
 
 # Day 4 backend (T24): submit, sign-off, revision, edit code
@@ -62,7 +62,7 @@ Points the contract REV 01 left open, now recorded in REV 02:
 - [x] `src/Notify.gs` REV 03: `notifyUser_` takes `{log_text, link}`, returns true when sent
 - [x] qa code review: PASS, no bugs to fix
 - [ ] Push + deploy (main)
-- Commit: `git:pending`
+- Commit: `git:4f48b12` (T24)
 - No new OAuth scopes, tabs or columns
 
 ---
@@ -73,6 +73,22 @@ Points the contract REV 01 left open, now recorded in REV 02:
 > **qa PASS (offline), not deployed.** 2026-12-08 against contract REV 02: `es5check` and `node --check` OK; `verify_backend` 159/0; day 2 366/0; day 3 329/0; day 4 424/0; qa read the two new files and the four diffs.
 
 Not shown by the offline fakes: Sheets type coercion, real lock waiting, real Drive / LINE / mail.
+
+---
+
+## T24b: hash_mismatch answer, half-finished sign
+
+**Context:** contract REV 03 c and REV 04. The signature row and the status are two sheet writes, so the second can fail alone.
+
+**Decision:** sign keeps row-then-status and repairs on retry (status first would leave a step passed with no signature). Revise is reordered instead: the one report-row write (new rev + DRAFT) is the change, a signature of an earlier rev reads as void, and `voided_at` is stamped afterwards. So Revise has no half state that needs repair code.
+
+**Implementation** (commit: `git:pending`):
+- [x] `src/Workflow.gs` REV 02: stored hash mismatch → `Invalid` `hash_mismatch`; retry of a half-finished sign finishes it from the stored row (only if its hash still matches the content); a new sign voids a left-over row of that party and rev first; `revise_` writes the report first
+- [x] `src/EditCode.gs` REV 02: the request is dropped after the report is saved, so the same code works if that save failed
+
+**Result:** `es5check`, `node --check` OK; `verify_backend` all pass; day 2 366/0; day 3 329/0; day 4 418/6, all six expecting the old `Conflict` on a hash mismatch (qa updating). Forced write failures in a scratch run: 22/0.
+
+**qa PASS (offline):** day 4 505/0, days 1–3 all pass, diff reviewed against REV 03 c / 04 / 05, mutations of the repair rules each caught by a test. Not deployed.
 
 ---
 
@@ -87,7 +103,7 @@ Not shown by the offline fakes: Sheets type coercion, real lock waiting, real Dr
 
 ## Lessons Learned
 
-- #gas — a signature row is appended before the status write; if that write fails, a retry with the same `sig_id` writes nothing, and the signer has to reload and sign again.
+- #gas — two sheet writes are not one transaction. Make one write carry the change and derive the rest from it (rev decides which signatures are live), or let the retry finish the job.
 
 ---
 
@@ -97,3 +113,5 @@ Not shown by the offline fakes: Sheets type coercion, real lock waiting, real Dr
 |------|--------|
 | 2026-12-08 | Initial |
 | 2026-12-08 | qa PASS recorded |
+| 2026-12-08 | T24b added; T24 hash filled in |
+| 2026-12-08 | T24b qa PASS |

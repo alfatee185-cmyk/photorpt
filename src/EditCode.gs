@@ -1,8 +1,8 @@
 // ═══════════════════════════════════════════════════════
 // FILE    : EditCode.gs
 // PROJECT : PhotoRpt — GAS Backend
-// REV     : 01
-// DATE    : 08/12/2026 09:00
+// REV     : 02
+// DATE    : 08/12/2026 13:00
 // AUTHOR  : tp
 // SUMMARY : Reopen with a one-time code (D37, docs/contracts/day4-interface):
 //           editCodeRequest, editCodeUse. One code per person, kept as an HMAC
@@ -11,6 +11,8 @@
 // ───────────────────────────────────────────────────────
 // REVISION HISTORY:
 // Rev 01 | 08/12/2026 09:00 | T24: initial creation
+// Rev 02 | 08/12/2026 13:00 | T24b: the request is dropped by revise_ after the report is saved,
+//        |                  | so the same code still works if that save failed
 // ═══════════════════════════════════════════════════════
 
 var EDIT_CODE_TTL_S = 600;
@@ -138,7 +140,6 @@ function editCodeUse(token, data) {
         throw err_('Invalid', 'code');
       }
       if (!mayAllowEdit_(usersById_(), id, currentStep_(q.status))[by]) throw err_('Invalid', 'code_expired');
-      cache.remove(key);
       revise_(x, ctx.user.user_id, 'edit_code_use', { allowed_by: by, reason: q.reason });
       return id;
     });

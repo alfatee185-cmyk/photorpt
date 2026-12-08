@@ -1,5 +1,5 @@
 /*
- * Offline backend checks for Day 4 (docs/contracts/day4-interface.md REV 02): submit, signatures,
+ * Offline backend checks for Day 4 (docs/contracts/day4-interface.md REV 05): submit, signatures,
  * reject / revise, content_hash, one-time-code reopen, ADMIN reopen / void, QR.
  * Reuses the GAS fakes of verify_day3_backend.js (everything above its first section).
  * Usage: node tests/verify_day4_backend.js        (exit 1 on any FAIL; NOTE lines never fail)
@@ -537,7 +537,7 @@ section('sheet edited after submit', function () {
     if (c[1] === 'REPORTS') w.set4('REPORTS', 'report_id', rep.report_id, c[2], c[3]);
     else w.set4('PHOTOS', 'photo_id', w.live(rep)[0].photo_id, c[2], c[3]);
     var before = w.state(), r = sign(w, rep, w.ct);                      /* the signer sends what reportGet shows now */
-    check(c[0] + ' edited in the sheet -> Conflict', isErr(r, 'Conflict') && w.state() === before, J(r));
+    check(c[0] + ' edited in the sheet -> Invalid hash_mismatch', isErr(r, 'Invalid', 'hash_mismatch') && w.state() === before, J(r));
     check(c[0] + ': EVENT_LOG hash_mismatch', w.events(rep, 'hash_mismatch').length >= 1, J(w.events(rep).slice(-3)));
     var rj = sign(w, rep, w.ct, 'REJECT', { comment: 'x' });
     note(c[0] + ': REJECT is refused too, so only ADMIN reopen / edit code gets the report out', rj.ok === false, J(rj).slice(0, 100));
@@ -545,13 +545,13 @@ section('sheet edited after submit', function () {
   var w = world4(), rep = at(w, 'PENDING_PTT');
   w.set4('REPORTS', 'report_id', rep.report_id, 'remarks', 'sneaky');
   var r = sign(w, rep, w.ow);
-  check('the PTT step checks it too', isErr(r, 'Conflict') && w.events(rep, 'hash_mismatch').length >= 1 && w.status(rep) === 'PENDING_PTT', J(r));
+  check('the PTT step checks it too', isErr(r, 'Invalid', 'hash_mismatch') && w.events(rep, 'hash_mismatch').length >= 1 && w.status(rep) === 'PENDING_PTT', J(r));
   must(w.rpc('reportReopen', w.admin.token, { report_id: rep.report_id, reason: REASON }));
   check('ADMIN reopen + resubmit + sign works again', submit(w, rep).ok && sign(w, rep, w.ct).ok && sign(w, rep, w.ow).ok && w.status(rep) === 'COMPLETED');
   var w3 = world4(), r3 = at(w3, 'PENDING_SINOPEC'), stored = String(w3.rowR(r3).content_hash);
   w3.set4('REPORTS', 'report_id', r3.report_id, 'title', 'edited by hand');
   var o = sign(w3, r3, w3.ct, 'ACCEPT', { content_hash: stored });
-  check('REV 02 a signer whose page is older than the edit also logs hash_mismatch', isErr(o, 'Conflict') && w3.events(r3, 'hash_mismatch').length === 1, J(o));
+  check('REV 02 a signer whose page is older than the edit also gets and logs hash_mismatch', isErr(o, 'Invalid', 'hash_mismatch') && w3.events(r3, 'hash_mismatch').length === 1, J(o));
 
   var w2 = world4(), rp = at(w2, 'PENDING_SINOPEC');
   var asDate = new w2.g.Date(Date.parse(String(w2.rowR(rp).inspection_at)));
@@ -998,6 +998,166 @@ section('locks, privacy', function () {
   check('no file id, email, phone or LINE id in ' + all.length + ' replies', !bad.length, bad.length && bad[0][0] + ' ' + bad[0][1].slice(0, 200));
   var errs = all.filter(function (x) { return /"ok":false/.test(x[1]) && /stack|Error:|DRVID/.test(x[1]); });
   check('errors carry no stack or ids', !errs.length, J(errs.slice(0, 1)));
+});
+
+/* ---------- half-finished writes (REV 04 / 05) ---------- */
+
+/* w.fail4 = {tab, kind}: 'all' = any write to the tab, 'update' = only writes to rows that exist (appends work) */
+function breakable(w) {
+  var real = w.g.SpreadsheetApp;
+  w.fail4 = null;
+  w.g.SpreadsheetApp = { flush: real.flush, openById: function (id) {
+    var ss = real.openById(id), get = ss.getSheetByName;
+    ss.getSheetByName = function (n) {
+      var sh = get(n);
+      if (!sh) return sh;
+      var range = sh.getRange;
+      sh.getRange = function (r) {
+        var rg = range.apply(sh, arguments), existing = r <= w.tabs[n].length;
+        ['setValues', 'setValue'].forEach(function (m) {
+          var f = rg[m];
+          rg[m] = function () {
+            if (w.fail4 && w.fail4.tab === n && (w.fail4.kind === 'all' || existing)) throw new Error('Service error: Spreadsheets');
+            return f.apply(this, arguments);
+          };
+        });
+        return rg;
+      };
+      return sh;
+    };
+    return ss;
+  } };
+  return w;
+}
+function failing(w, tab, kind, fn) { w.fail4 = { tab: tab, kind: kind }; try { return fn(); } finally { w.fail4 = null; } }
+
+/* live = voided_at blank AND rev = the report's rev */
+function current(w, rep, party) {
+  var rev = Number(w.rowR(rep).rev);
+  return w.sigs(rep).filter(function (s) { return !String(s.voided_at) && Number(s.rev) === rev && (!party || s.party === party); });
+}
+
+var CASES = [
+  { name: 'Sinopec accept', state: 'PENDING_SINOPEC', u: 'ct', other: 'ct2', party: 'SINOPEC', fn: 'signSubmit', extra: { decision: 'ACCEPT' }, to: 'PENDING_PTT', rev: 0 },
+  { name: 'PTT accept', state: 'PENDING_PTT', u: 'ow', other: 'ow2', party: 'PTT', fn: 'signSubmit', extra: { decision: 'ACCEPT_COMMENT', comment: 'ok but' }, to: 'COMPLETED', rev: 0 },
+  { name: 'Sinopec reject', state: 'PENDING_SINOPEC', u: 'ct', other: 'ct2', party: 'SINOPEC', fn: 'signSubmit', extra: { decision: 'REJECT', comment: 'redo' }, to: 'DRAFT', rev: 1 },
+  { name: 'vendor submit', state: 'DRAFT', u: 'vA', other: 'vA2', party: 'VENDOR', fn: 'reportSubmit', extra: {}, to: 'PENDING_SINOPEC', rev: 0 }
+];
+
+function orphan(c) {                       /* the row is written, the status change fails */
+  var w = breakable(world4()), rep = at(w, 'DRAFT');
+  must(w.rpc('reportSignersSet', w.vA.token, { report_id: rep.report_id, sinopec: [w.ct.id, w.ct2.id], ptt: [w.ow.id, w.ow2.id] }));
+  if (c.state !== 'DRAFT') must(submit(w, rep));
+  if (c.state === 'PENDING_PTT') must(sign(w, rep, w.ct));
+  w.tick();
+  var d = sd(w, rep, w[c.u], c.extra);
+  var r = failing(w, 'REPORTS', 'all', function () { return w.rpc(c.fn, w[c.u].token, d); });
+  return { w: w, rep: rep, d: d, res: r };
+}
+
+CASES.forEach(function (c) {
+  section('half-finished ' + c.name, function () {
+    var o = orphan(c), w = o.w, rep = o.rep;
+    var rows = w.sigs(rep).filter(function (s) { return s.sig_id === o.d.sig_id; });
+    check('the failed write is reported as an error, status unchanged', o.res.ok === false && w.status(rep) === c.state && Number(w.rowR(rep).rev) === 0, J([o.res.ok || o.res.err, w.status(rep)]));
+    check('setup: one row stayed behind and its file is kept', rows.length === 1 && w.files[rows[0].sig_file_id] && !w.files[rows[0].sig_file_id].trashed, J(rows.length));
+    check('lock released', w.locks.held === 0);
+    var n = w.sigs(rep).length, files = w.pngFiles().length;
+    w.tick();
+    var again = w.rpc(c.fn, w[c.u].token, o.d);
+    check('retry, same sig_id -> the step is finished: ' + c.to + ' rev ' + c.rev, again.ok && again.data.status === c.to && w.status(rep) === c.to && Number(w.rowR(rep).rev) === c.rev, J(again.ok ? [again.data.status, again.data.rev] : again));
+    check('... no second row, no second file kept', w.sigs(rep).length === n && w.livePng().filter(function (f) { return f.name.indexOf(o.d.sig_id.slice(0, 8)) !== -1; }).length === 1 && w.pngFiles().length === files, J([w.sigs(rep).length, n, w.pngFiles().length, files]));
+    check('... EVENT_LOG from / to', w.moved(rep, c.state, c.to), J(w.events(rep).slice(-2)));
+    if (c.to === 'COMPLETED') check('... completed_at set', !!String(w.rowR(rep).completed_at));
+    if (c.party === 'VENDOR') check('... submitted_at and content_hash set', !!String(w.rowR(rep).submitted_at) && String(w.rowR(rep).content_hash) === o.d.content_hash);
+    if (c.to === 'DRAFT') check('... every signature voided', current(w, rep).length === 0 && w.liveSigs(rep).length === 0, J(w.liveSigs(rep).length));
+    else check('... one live signature for ' + c.party, current(w, rep, c.party).length === 1);
+    var snap = w.state(), third = w.rpc(c.fn, w[c.u].token, o.d);
+    check('a further retry changes nothing', third.ok && w.state() === snap, J(third.ok || third));
+
+    /* the stored decision wins, not what the retry sends */
+    var o2 = orphan(c);
+    if (c.party !== 'VENDOR') {
+      var changed = JSON.parse(J(o2.d));
+      changed.decision = c.extra.decision === 'REJECT' ? 'ACCEPT' : 'REJECT'; changed.comment = 'changed my mind';
+      var r2 = o2.w.rpc(c.fn, o2.w[c.u].token, changed);
+      check('retry with another decision: the stored one is applied', r2.ok && o2.w.status(o2.rep) === c.to && o2.w.sigs(o2.rep).filter(function (s) { return s.sig_id === o2.d.sig_id; })[0].decision === c.extra.decision, J(r2.ok ? r2.data.status : r2));
+    }
+
+    /* someone else signs instead */
+    var o3 = orphan(c), w3 = o3.w;
+    var other = (w3.tick(), w3.rpc(c.fn, w3[c.other].token, sd(w3, o3.rep, w3[c.other], c.party === 'VENDOR' ? {} : { decision: 'ACCEPT' })));
+    var next = c.party === 'VENDOR' ? 'PENDING_SINOPEC' : c.party === 'SINOPEC' ? 'PENDING_PTT' : 'COMPLETED';
+    check('another signer of the party signs instead -> ' + next, other.ok && w3.status(o3.rep) === next, J(other.ok ? other.data.status : other));
+    var old = w3.row('SIGNATURES', 'sig_id', o3.d.sig_id);
+    check('... the orphan got voided_at; one live ' + c.party + ' signature', !!String(old.voided_at) && current(w3, o3.rep, c.party).length === 1 && current(w3, o3.rep, c.party)[0].user_id === w3[c.other].id, J([old.voided_at, current(w3, o3.rep, c.party).length]));
+    var snap3 = w3.state(), late = w3.rpc(c.fn, w3[c.u].token, o3.d);
+    check('... then the first signer\'s retry writes nothing', late.ok && w3.state() === snap3, J(late.ok || late));
+
+    /* the other one fails too: the first orphan is voided while the report still waits */
+    var o4 = orphan(c), w4_ = o4.w;
+    w4_.tick();
+    var d4 = sd(w4_, o4.rep, w4_[c.other], c.party === 'VENDOR' ? {} : { decision: 'ACCEPT' });
+    failing(w4_, 'REPORTS', 'all', function () { return w4_.rpc(c.fn, w4_[c.other].token, d4); });
+    check('two orphans in a row: still one live ' + c.party + ' signature', current(w4_, o4.rep, c.party).length === 1 && current(w4_, o4.rep, c.party)[0].sig_id === d4.sig_id, J(current(w4_, o4.rep, c.party).length));
+    var r4 = w4_.rpc(c.fn, w4_[c.u].token, o4.d);
+    check('retry of a voided orphan while the report still waits for that party -> Conflict', isErr(r4, 'Conflict') && w4_.status(o4.rep) === c.state, J(r4.ok ? r4.data.status : r4));
+  });
+});
+
+section('half-finished: the normal checks still apply to the repair', function () {
+  var o = orphan(CASES[0]), w = o.w;
+  must(w.rpc('reportSignersSet', w.vA.token, { report_id: o.rep.report_id, sinopec: [w.ct2.id], ptt: [w.ow.id] }));
+  var r = w.rpc('signSubmit', w.ct.token, o.d);
+  check('signer removed since -> refused, status unchanged', r.ok === false && w.status(o.rep) === 'PENDING_SINOPEC', J(r.ok ? r.data.status : r));
+  var o2 = orphan(CASES[0]), w2 = o2.w;
+  w2.set4('REPORTS', 'report_id', o2.rep.report_id, 'title', 'edited by hand');
+  var r2 = w2.rpc('signSubmit', w2.ct.token, o2.d);
+  check('content edited since -> not finished', r2.ok === false && w2.status(o2.rep) === 'PENDING_SINOPEC', J(r2.ok ? r2.data.status : r2));
+  var o3 = orphan(CASES[3]), w3 = o3.w;
+  must(w3.rpc('photoUpdate', w3.vA.token, { photo_id: w3.live(o3.rep)[0].photo_id, caption: 'changed after the failed submit' }));
+  var r3 = w3.rpc('reportSubmit', w3.vA.token, o3.d);
+  check('vendor changed a caption since the failed submit -> not submitted, and not reported as done', r3.ok === false && w3.status(o3.rep) === 'DRAFT', J(r3.ok ? r3.data.status : r3));
+  var d3b = JSON.parse(J(o3.d)); d3b.content_hash = w3.get(o3.rep).content_hash;
+  var r3b = w3.rpc('reportSubmit', w3.vA.token, d3b);
+  check('REV 05 same sig_id with the NEW content_hash -> Conflict (the stored signature was for the old content)', isErr(r3b, 'Conflict') && w3.status(o3.rep) === 'DRAFT', J(r3b.ok ? r3b.data.status : r3b));
+  w3.tick();
+  var s = submit(w3, o3.rep);
+  check('... a new submit works and leaves one live VENDOR signature', s.ok && current(w3, o3.rep, 'VENDOR').length === 1, J(s.ok || s));
+  var o4 = orphan(CASES[0]), w4_ = o4.w;
+  must(w4_.rpc('reportReopen', w4_.admin.token, { report_id: o4.rep.report_id, reason: REASON }));
+  check('ADMIN reopen over an orphan voids it too', current(w4_, o4.rep).length === 0 && !!String(w4_.row('SIGNATURES', 'sig_id', o4.d.sig_id).voided_at));
+  var o5 = orphan(CASES[0]), w5 = o5.w;
+  must(w5.rpc('reportVoid', w5.admin.token, { report_id: o5.rep.report_id, reason: REASON }));
+  check('REV 05 reportVoid keeps every signature row, the orphan included', current(w5, o5.rep).length === 2);
+});
+
+section('half-finished revise (REV 05: report row first)', function () {
+  var how = {
+    reopen: function (w, rep) { return w.rpc('reportReopen', w.admin.token, { report_id: rep.report_id, reason: REASON }); },
+    reject: function (w, rep) { return sign(w, rep, w.ct2, 'REJECT', { comment: 'x' }); },
+    'edit code': function (w, rep) { must(request(w, rep)); return use(w, rep, codeOf(w, w.ct)); }
+  };
+  Object.keys(how).forEach(function (name) {
+    var w = breakable(world4()), rep = at(w, 'PENDING_SINOPEC'), before = current(w, rep).length;
+    var r = failing(w, 'REPORTS', 'all', function () { return how[name](w, rep); });
+    check(name + ', report write fails -> error, still pending, the vendor signature not voided', r.ok === false && w.status(rep) === 'PENDING_SINOPEC' && current(w, rep, 'VENDOR').length === before && w.locks.held === 0, J([r.ok || r.err, current(w, rep).length]));
+    if (name === 'reopen') check(name + ': a second try works', how[name](w, rep).ok && w.status(rep) === 'DRAFT' && current(w, rep).length === 0);
+    if (name === 'edit code') { var same = use(w, rep, codeOf(w, w.ct)); check(name + ': the SAME code still works after the failed write', same.ok && w.status(rep) === 'DRAFT' && Number(w.rowR(rep).rev) === 1, J(same.ok || same)); }
+
+    var w2 = breakable(world4()), rp = at(w2, 'PENDING_PTT');
+    var tryIt = name === 'reject' ? function () { return sign(w2, rp, w2.ow, 'REJECT', { comment: 'x' }); }
+      : name === 'edit code' ? function () { must(request(w2, rp)); var c = codeOf(w2, w2.ow); return use(w2, rp, c); }
+        : function () { return how[name](w2, rp); };
+    var r2 = failing(w2, 'SIGNATURES', 'update', tryIt);
+    check(name + ', stamping voided_at fails -> the call still succeeds: DRAFT rev 1', r2.ok && w2.status(rp) === 'DRAFT' && Number(w2.rowR(rp).rev) === 1, J(r2.ok ? r2.data.status : r2));
+    var got = w2.get(rp);
+    check(name + ': readers treat the old-rev rows as voided', got.signatures.length >= 2 && got.signatures.every(function (s) { return s.voided === true; }), J(got.signatures.map(function (s) { return s.voided; })));
+    var img = w2.rpc('signatureImages', w2.vA.token, { report_id: rp.report_id });
+    check(name + ': signatureImages gives none of them', img.ok && J(img.data) === '{}', J(img.ok ? Object.keys(img.data) : img));
+    var s = submit(w2, rp);
+    check(name + ': the next submit stamps the left-over rows', s.ok && w2.liveSigs(rp).length === 1 && Number(w2.liveSigs(rp)[0].rev) === 1, J([s.ok || s, w2.liveSigs(rp).length]));
+  });
 });
 
 console.log('\n' + passes + ' passed, ' + fails + ' failed, ' + notes + ' note(s)');

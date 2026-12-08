@@ -55,14 +55,14 @@ Contract: `docs/contracts/day3-interface.md` REV 02. Spec v0.7, plan v0.6.
 
 ## Day 4 — Wed 9 Dec 2026 build (started Tue 8 Dec, session 06)
 
-Contract: `docs/contracts/day4-interface.md` REV 04. Spec v0.7, plan v0.6.
+Contract: `docs/contracts/day4-interface.md` REV 05. Spec v0.7, plan v0.6.
 
 | ID | Owner | Task | Files | Status |
 |---|---|---|---|---|
 | T23 | main | Day 4 contract | docs/contracts/day4-interface.md, tasks.md | [x] |
 | T24 | back | Workflow.gs, EditCode.gs, content hash, reportGet / reportList / signers / notifyUser_ changes | src/*.gs | [x] qa PASS (offline), not deployed |
-| T24b | back | Contract REV 03 c (`hash_mismatch`) + REV 04 (half-finished sign) | src/*.gs | [ ] |
-| T25 | front | Signature modal, submit / sign, signatures block, status words, To sign | src/*.html | [~] written, waiting for qa |
+| T24b | back | Contract REV 03 c (`hash_mismatch`) + REV 04 (half-finished sign) | src/*.gs | [x] qa PASS (offline), not deployed |
+| T25 | front | Signature modal, submit / sign, signatures block, status words, To sign | src/*.html | [x] qa PASS (offline); commit with T26 |
 | T26 | front | QR + landing, edit code, ADMIN reopen / void, map, photo prev / next | src/*.html | [ ] after T25 |
 | T27 | qa | Tests from the contract; Day 4 device checklist; review T24–T26 | tests/*, docs/qa/* | [ ] |
 | T28 | main | Push, pinned deploy, ping; tp runs `runSetup`; 3-party device gate | — | [ ] |

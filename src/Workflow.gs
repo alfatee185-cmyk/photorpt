@@ -1,8 +1,8 @@
 // ═══════════════════════════════════════════════════════
 // FILE    : Workflow.gs
 // PROJECT : PhotoRpt — GAS Backend
-// REV     : 01
-// DATE    : 08/12/2026 09:00
+// REV     : 02
+// DATE    : 08/12/2026 13:00
 // AUTHOR  : tp
 // SUMMARY : Sign-off workflow (docs/contracts/day4-interface): reportSubmit,
 //           signSubmit, signatureImages, reportReopen, reportVoid, reportByQr;
@@ -12,6 +12,8 @@
 // ───────────────────────────────────────────────────────
 // REVISION HISTORY:
 // Rev 01 | 08/12/2026 09:00 | T24: initial creation
+// Rev 02 | 08/12/2026 13:00 | T24b: stored hash mismatch -> Invalid; a half-finished sign is
+//        |                  | finished by its retry; Revise writes the report row first
 // ═══════════════════════════════════════════════════════
 
 var SIG_B64_MAX = 200000;
@@ -62,10 +64,15 @@ function signatureRows_(values, reportId) {
   return out;
 }
 
-function publicSignature_(g) {
+/** Live = not voided and not from an earlier revision than the report's. */
+function isLiveSig_(g, rev) {
+  return !isoStr_(g.voided_at) && (Number(g.rev) || 0) >= (Number(rev) || 0);
+}
+
+function publicSignature_(g, rev) {
   return { sig_id: String(g.sig_id), rev: Number(g.rev) || 0, party: String(g.party), signer_name: cellText_(g.signer_name),
     signer_position: cellText_(g.signer_position), company: cellText_(g.company), decision: String(g.decision),
-    comment: cellText_(g.comment), signed_at: isoStr_(g.signed_at), voided: !!isoStr_(g.voided_at) };
+    comment: cellText_(g.comment), signed_at: isoStr_(g.signed_at), voided: !isLiveSig_(g, rev) };
 }
 
 function qrUrl_(r) {
@@ -98,7 +105,7 @@ function reportView_(user, r) {
   out.signers = reportSigners_(out.report_id);
   out.limits = { max_photos: maxPhotos_(), photo_max_px: px > 0 ? px : 1280, photo_jpeg_q: q > 0 && q <= 1 ? q : 0.7 };
   out.content_hash = contentHash_(r, photos);
-  out.signatures = signatureRows_(readTab_('SIGNATURES').values, out.report_id).map(function (e) { return publicSignature_(e.g); });
+  out.signatures = signatureRows_(readTab_('SIGNATURES').values, out.report_id).map(function (e) { return publicSignature_(e.g, out.rev); });
   out.qr_url = qrUrl_(r);
   out.can = reportCan_(user, r);
   return out;
@@ -125,19 +132,33 @@ function logStatus_(actor, action, x, from, extra) {
 }
 
 /**
+ * voided_at on the not yet voided signatures that are from an earlier revision,
+ * or (party given) from this party in this revision. Caller holds the lock.
+ */
+function voidSignatures_(reportId, rev, party) {
+  var t = readTab_('SIGNATURES'), C = COL_('SIGNATURES'), now = nowIso_();
+  signatureRows_(t.values, reportId).forEach(function (e) {
+    var of = Number(e.g.rev) || 0;
+    if (isoStr_(e.g.voided_at) || !(of < rev || (of === rev && String(e.g.party) === party))) return;
+    t.sheet.getRange(e.i + 1, C.voided_at + 1).setValue(now);
+  });
+}
+
+/**
  * Back to the vendor as the next revision: all live signatures voided, edit code
  * cancelled. submitted_at and the picked signers stay. Caller holds the lock and
- * has just read x.
+ * has just read x. The one write of the report row IS the change (the new rev
+ * makes every older signature void, see isLiveSig_); stamping voided_at comes
+ * after it, and a failure there is repaired by the next sign or submit.
  */
 function revise_(x, actor, action, extra) {
-  var from = String(x.r.status), t = readTab_('SIGNATURES'), C = COL_('SIGNATURES'), now = nowIso_();
-  signatureRows_(t.values, x.r.report_id).forEach(function (e) {
-    if (!isoStr_(e.g.voided_at)) t.sheet.getRange(e.i + 1, C.voided_at + 1).setValue(now);
-  });
+  var from = String(x.r.status);
   x.r.rev = (Number(x.r.rev) || 0) + 1;
   x.r.status = 'DRAFT';
   x.r.content_hash = ''; x.r.completed_at = ''; x.r.pdf_file_id = '';
   saveStatus_(x);
+  try { voidSignatures_(x.r.report_id, x.r.rev); }
+  catch (e) { console.error('revise_ void ' + x.r.report_id + ' ' + (e && e.name)); }
   cancelEditCode_(x.r.report_id);
   logStatus_(actor, action, x, from, extra);
 }
@@ -169,17 +190,30 @@ function signInput_(d, isSubmit) {
   return f;
 }
 
+/** The party that signs a report in this status ('' when nobody does). */
+function signingParty_(status) {
+  if (status === 'DRAFT') return 'VENDOR';
+  var step = currentStep_(status);
+  return step ? step[1] : '';
+}
+
 /**
- * Who may sign now. Order: visible, sig_id already stored (a retry → {done}),
- * report state, picked signer. The role itself is checked by api_.
+ * Who may sign now. Order: visible, sig_id already stored, report state, picked
+ * signer. The role itself is checked by api_. A stored sig_id is a retry:
+ *   {done}   the sign was completed (or the report has moved on)
+ *   {orphan} the row was saved but the status change failed: finish it
+ *   Conflict the row was voided and the report still waits for that party
  */
 function signWho_(user, d, isSubmit) {
   var x = findReport_(user, d.report_id), reportId = String(x.r.report_id);
   var t = readTab_('SIGNATURES'), i = findRow_(t.values, COL_('SIGNATURES').sig_id, d.sig_id);
-  if (i !== -1) {
-    var g = objFrom_('SIGNATURES', t.values[i]);
+  var g = i === -1 ? null : objFrom_('SIGNATURES', t.values[i]);
+  if (g) {
     if (String(g.report_id) !== reportId || String(g.user_id) !== String(user.user_id)) throw err_('Conflict', 'sig_id');
-    return { x: x, done: true };
+    var unfinished = (Number(g.rev) || 0) === (Number(x.r.rev) || 0) &&
+      String(g.party) === signingParty_(String(x.r.status)) && (String(g.party) === 'VENDOR') === isSubmit;
+    if (!unfinished) return { x: x, done: true };
+    if (isoStr_(g.voided_at)) throw err_('Conflict', 'sig_id');
   }
   if (isSubmit) {
     if (x.r.status !== 'DRAFT') throw err_('Conflict', 'status');
@@ -188,7 +222,7 @@ function signWho_(user, d, isSubmit) {
     if (!step || step[2] !== user.role) throw err_('Conflict', 'status');
     if (!isPicked_(reportId, user.user_id, step[1])) throw err_('Forbidden', 'not a picked signer');
   }
-  return { x: x, done: false };
+  return { x: x, done: false, orphan: g };
 }
 
 /** Is the report ready, and is it still what the signer saw? Returns the hash. */
@@ -205,67 +239,89 @@ function signContent_(user, x, d, isSubmit) {
   var hash = contentHash_(x.r, photos);
   if (!isSubmit && cellText_(x.r.content_hash) !== hash) {          /* someone edited the sheet */
     logEvent_(user.user_id, 'hash_mismatch', 'REPORT', reportId, { rev: Number(x.r.rev) || 0 });
-    throw err_('Conflict', 'hash_mismatch');
+    throw err_('Invalid', 'hash_mismatch');
   }
   if (d.content_hash !== hash) throw err_('Conflict', 'content_hash');
   return hash;
 }
 
-/** Append the signature and move the report on. Caller holds the lock and has just checked x. */
-function applySignature_(user, x, d, f, hash, fileId, isSubmit) {
-  var from = String(x.r.status), step = currentStep_(from), now = nowIso_();
-  appendRows_('SIGNATURES', [rowFrom_('SIGNATURES', { sig_id: d.sig_id, report_id: x.r.report_id, rev: Number(x.r.rev) || 0,
-    party: isSubmit ? 'VENDOR' : step[1], user_id: user.user_id, signer_name: f.signer_name,
-    signer_position: f.signer_position, company: unq_(companyName_(user.company_id)), decision: f.decision,
-    comment: f.comment, sig_file_id: fileId, signed_at: now, lat: f.lat, lon: f.lon, content_hash_at_sign: hash })]);
-  var extra = { sig_id: d.sig_id, decision: f.decision };
-  if (f.decision === 'REJECT') {
+/** Append the signature row of the step the report is in. Caller holds the lock and has just checked x. */
+function addSignature_(user, x, d, f, hash, fileId, party) {
+  var row = { sig_id: d.sig_id, report_id: x.r.report_id, rev: Number(x.r.rev) || 0, party: party,
+    user_id: user.user_id, signer_name: f.signer_name, signer_position: f.signer_position,
+    company: unq_(companyName_(user.company_id)), decision: f.decision, comment: f.comment, sig_file_id: fileId,
+    signed_at: nowIso_(), lat: f.lat, lon: f.lon, content_hash_at_sign: hash };
+  appendRows_('SIGNATURES', [rowFrom_('SIGNATURES', row)]);
+  return row;
+}
+
+/**
+ * Move the report on according to a stored signature row g (just appended, or
+ * left over from a failed attempt). Caller holds the lock and has just checked x.
+ */
+function advance_(user, x, g) {
+  var from = String(x.r.status), at = isoStr_(g.signed_at), decision = String(g.decision);
+  var extra = { sig_id: String(g.sig_id), decision: decision };
+  if (decision === 'REJECT') {
     revise_(x, user.user_id, 'report_reject', extra);
     return;
   }
-  if (isSubmit) {
-    x.r.status = 'PENDING_SINOPEC'; x.r.submitted_at = now; x.r.content_hash = hash;
+  if (from === 'DRAFT') {
+    x.r.status = 'PENDING_SINOPEC'; x.r.submitted_at = at; x.r.content_hash = cellText_(g.content_hash_at_sign);
   } else if (from === 'PENDING_SINOPEC') {
     x.r.status = 'PENDING_PTT';
   } else {
-    x.r.status = 'COMPLETED'; x.r.completed_at = now;
+    x.r.status = 'COMPLETED'; x.r.completed_at = at;
   }
   saveStatus_(x);
   cancelEditCode_(x.r.report_id);
-  logStatus_(user.user_id, isSubmit ? 'report_submit' : 'report_sign', x, from, extra);
+  logStatus_(user.user_id, from === 'DRAFT' ? 'report_submit' : 'report_sign', x, from, extra);
+}
+
+/** The new signature PNG in signatures/ under the report folder. Outside the lock. */
+function signatureFile_(r, f, sigId) {
+  var reportId = String(r.report_id), folderId = unq_(r.folder_id);
+  if (!folderId) {
+    ensureFolder_(reportId);
+    folderId = reportFolderId_(reportId);
+    if (!folderId) throw err_('ServerError', 'no report folder');
+  }
+  var name = signingParty_(String(r.status)) + '_R' + (Number(r.rev) || 0) + '_' + sigId.slice(0, 8) + '.png';
+  var dir = photoSubFolder_(DriveApp.getFolderById(folderId), 'signatures');
+  return dir.createFile(Utilities.newBlob(Utilities.base64Decode(f.png), 'image/png', name));
 }
 
 /**
  * check → PNG outside the lock → lock, check everything again, save. A refused
- * or repeated second check trashes the new file. Returns the reportGet object.
+ * or repeated second check trashes the new file. A retry of a half-finished sign
+ * makes no file and no row. Returns the reportGet object.
  */
 function sign_(user, data, isSubmit) {
   var d = data || {}, id = d.sig_id;
   if (typeof id !== 'string' || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) throw err_('BadRequest', 'sig_id');
   var first = signWho_(user, d, isSubmit), reportId = String(first.x.r.report_id);
   if (first.done) return reportView_(user, first.x.r);
-  var f = signInput_(d, isSubmit);
-  signContent_(user, first.x, d, isSubmit);
 
-  var folderId = unq_(first.x.r.folder_id);
-  if (!folderId) {
-    ensureFolder_(reportId);
-    folderId = reportFolderId_(reportId);
-    if (!folderId) throw err_('ServerError', 'no report folder');
+  var f = null, files = [], stored = false;
+  if (!first.orphan) {
+    f = signInput_(d, isSubmit);
+    signContent_(user, first.x, d, isSubmit);
   }
-  var party = isSubmit ? 'VENDOR' : currentStep_(String(first.x.r.status))[1];
-  var name = party + '_R' + (Number(first.x.r.rev) || 0) + '_' + id.slice(0, 8) + '.png';
-  var files = [], stored = false;
   try {
-    var dir = photoSubFolder_(DriveApp.getFolderById(folderId), 'signatures');
-    files.push(dir.createFile(Utilities.newBlob(Utilities.base64Decode(f.png), 'image/png', name)));
+    if (f) files.push(signatureFile_(first.x.r, f, id));
     withLock_(function () {
       var now = signWho_(user, d, isSubmit);
       if (now.done) return;
-      var hash = signContent_(user, now.x, d, isSubmit);
-      var fileId = files[0].getId();
-      stored = true;                                   /* from here on the file may belong to a row */
-      applySignature_(user, now.x, d, f, hash, fileId, isSubmit);
+      var x = now.x, hash = signContent_(user, x, d, isSubmit), g = now.orphan;
+      if (g) {
+        if (cellText_(g.content_hash_at_sign) !== hash) throw err_('Conflict', 'content_hash');
+      } else {
+        var party = signingParty_(String(x.r.status)), fileId = files[0].getId();
+        voidSignatures_(x.r.report_id, Number(x.r.rev) || 0, party);   /* a left-over row of this step */
+        stored = true;                                   /* from here on the file may belong to a row */
+        g = addSignature_(user, x, d, f, hash, fileId, party);
+      }
+      advance_(user, x, g);
     });
   } catch (e) {
     if (!stored) trashFiles_(files);
@@ -292,9 +348,9 @@ function signSubmit(token, data) {
 /** signatureImages(token, {report_id}) → {sig_id: b64} of live signatures; unreadable ones left out. */
 function signatureImages(token, data) {
   return api_(token, null, function (ctx) {
-    var reportId = String(findReport_(ctx.user, (data || {}).report_id).r.report_id), out = {};
-    signatureRows_(readTab_('SIGNATURES').values, reportId).forEach(function (e) {
-      if (isoStr_(e.g.voided_at)) return;
+    var r = findReport_(ctx.user, (data || {}).report_id).r, out = {};
+    signatureRows_(readTab_('SIGNATURES').values, r.report_id).forEach(function (e) {
+      if (!isLiveSig_(e.g, r.rev)) return;
       try { out[String(e.g.sig_id)] = fileB64_(e.g.sig_file_id); }
       catch (e2) { console.error('signatureImages ' + e.g.sig_id + ' ' + (e2 && e2.name)); }
     });
