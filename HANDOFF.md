@@ -22,6 +22,7 @@ Thu 10 build (contract `docs/contracts/day5-interface.md` REV 03) is done and **
 
 ### Day 5 device gate (log day5-build) — runSetup done 9 Dec 10:35
 
+- [ ] **Resume tomorrow at step 4.1**. Run `testPtt` first, then close and reopen the app. S1–3.8 passed on 9 Dec. The edit-code steps used report C `PR-BV5.9-TEL-0001`; void C in Run 6 along with A, B and `QA draft`. A has Rev 0, so its PDF is `_R0`, not `_R1`. Run 7 `testEnd` is required.
 - [ ] tp: `docs/qa/day5-device-checklist.md` = one ordered one-person run of Day 4 + Day 5 with the test switch (copy in ~/Downloads). Also: the upload bar inside LINE with the keyboard open. Live only: real PDF look (Thai text, photo shape), 24 photos under 2 min, QR scan from paper, LINE + email with the PDF attached, saving the PDF on PC and in LINE, print from the Apps Script page, the trigger running.
 
 ### Day 4 device gate (log day4-build)
@@ -38,6 +39,9 @@ Thu 10 build (contract `docs/contracts/day5-interface.md` REV 03) is done and **
 - [ ] Before the pilot: real signer picking (E5), Android (Part G).
 
 ## Needs Decision — tp
+
+- [ ] **Edit-code mail removed by company Outlook** (one-person run, 9 Dec 14:18 and 14:21; tp said "fix later"). Both mails were `SENT` and arrived, then moved by themselves to **Deleted Items**. Only the edit-code mails were moved; await_sign mails stayed. There is no Outlook rule on tp's side, so it is probably a company mail rule against OTP-like mail from outside. Real signers use company mail, so they may never see a code. Options: send the code by LINE first, with mail as backup; show the code inside the app to the chosen signer instead of mailing it; or reword the mail (no "code" / 6 digits / "10 minutes" together). Ask IT, or test which wording survives.
+- [ ] **Links in company Outlook mail do not open on tap** (step 2.14, 9 Dec): Outlook shows "We can't check the safety of this website right now". Copying the link into Safari works. This is probably Safe Links failing to check the script.google.com redirect. Options: LINE as the main channel; add a line to the mail: "If the link does not open, open PhotoRpt in LINE → To sign".
 
 - [ ] Day 5 defaults (log day5-build): ADMIN reopen / void tells the vendor; after COMPLETED it tells everyone who got the PDF.
 - [ ] Day 4 defaults (log day4-build): reject needs a signature; any vendor of the company may submit, only the creator asks for an edit code; ADMIN may reopen / void. Built this way unless tp changes them.
