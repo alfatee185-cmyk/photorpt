@@ -1206,6 +1206,135 @@ section('time budget: a slow build sends nothing itself', function () {
   check('... the next sweep sends them', mine().every(function (x) { return x.status !== 'PENDING' && x.status !== 'SENDING'; }) && w.line.length + w.mail.length > n, J(mine().map(function (x) { return x.status; })));
 });
 
+/* ---------- REV 04 test switch (T36) ---------- */
+var FNS = ['testVendor', 'testSinopec', 'testPtt', 'testAdmin', 'testEnd'];
+var ROLE_OF, C_SI, C_PT;
+function switchWorld() {
+  var w = world5();
+  w.addCompany('C_TV', 'TestVendor', 'TESTV', 'VENDOR');
+  var seeded = function (n) { return String(w.rows('COMPANIES').filter(function (c) { return String(c.company_name) === n; })[0].company_id); };
+  C_SI = seeded('Sinopec'); C_PT = seeded('PTT');                /* runSetup seeds these two */
+  ROLE_OF = { testVendor: ['VENDOR', 'VENDOR', 'C_TV'], testSinopec: ['CONTRACTOR', 'CONTRACTOR', C_SI], testPtt: ['OWNER', 'OWNER', C_PT], testAdmin: ['ADMIN', 'OWNER', C_PT], testEnd: ['ADMIN', 'OWNER', C_PT] };
+  w.set('USERS', 'user_id', w.admin.id, 'email', 'boss@x.test');
+  w.set('USERS', 'user_id', w.admin.id, 'party', 'OWNER');
+  w.set('USERS', 'user_id', w.admin.id, 'company_id', C_PT);
+  w.me = w.admin;
+  w.run = function (fn, active, arg) {
+    w.tick();
+    w.who.active = active === undefined ? w.who.effective : active;
+    try { var r = w.rpc(fn, arg); return r && r.ok === false ? String(r.err).split('\n')[0] : null; }
+    finally { w.who.active = ''; }
+  };
+  w.user = function (id) { return w.rows('USERS').filter(function (u) { return String(u.user_id) === id; })[0]; };
+  w.users = function (id) { return w.rows('USERS').filter(function (u) { return String(u.user_id) === id; }).length; };
+  w.rs = function (rep, uid) { return w.rows('REPORT_SIGNERS').filter(function (x) { return String(x.report_id) === rep.report_id && String(x.user_id) === uid && String(x.deleted).toUpperCase() !== 'TRUE'; }); };
+  w.state = function () { return J([w.tabs.USERS, w.tabs.REPORT_SIGNERS, w.tabs.REPORTS, w.tabs.WATCHERS, w.tabs.EVENT_LOG]); };
+  return w;
+}
+function mine(w, opt) {                    /* a report of the tester (who must be VENDOR now), ready to submit */
+  var rep = w.report(w.me);
+  must(up(w, rep, {}, {}, w.me));
+  must(w.rpc('rfiConfirm', w.me.token, { report_id: rep.report_id, rfi_no: 'RFI-77' }));
+  must(w.rpc('reportSignersSet', w.me.token, { report_id: rep.report_id, sinopec: ['test-sinopec'], ptt: ['test-ptt'] }));
+  return rep;
+}
+function mySubmit(w, rep) { return submit(w, rep, w.me, { png_b64: pngWH(600, 200, uuid()) }); }
+function mySign(w, rep, decision, over) { var o = { png_b64: pngWH(600, 200, uuid()) }; Object.keys(over || {}).forEach(function (k) { o[k] = over[k]; }); return sign(w, rep, w.me, decision, o); }
+
+section('test switch: who may run it', function () {
+  var w = switchWorld();
+  check('five public functions, none takes an argument', FNS.every(function (f) { return typeof w.g[f] === 'function' && w.g[f].length === 0; }), J(FNS.map(function (f) { return typeof w.g[f] + '/' + (w.g[f] && w.g[f].length); })));
+  must(w.rpc('watcherList', w.me.token, {}));
+  var before = w.state();
+  var callers = [['anonymous web-app call', ''], ['another signed-in Google user', 'someone@else.test']];
+  callers.forEach(function (c) {
+    FNS.forEach(function (f) { w.run(f, c[1], w.me.token); w.run(f, c[1]); });
+    check(c[0] + ': all five change nothing (no row, no event)', w.state() === before);
+  });
+  check('... and made no test user', !w.user('test-sinopec') && !w.user('test-ptt'));
+});
+
+section('test switch: the tester', function () {
+  var cases = [['no tester (email not in ADMIN_EMAILS)', function (w) { w.set('USERS', 'user_id', w.me.id, 'email', 'x@x.test'); }],
+    ['two candidates', function (w) { w.set('USERS', 'user_id', w.vA.id, 'email', 'boss@x.test'); }],
+    ['only match has no line_user_id', function (w) { w.set('USERS', 'user_id', w.me.id, 'line_user_id', ''); }],
+    ['only match is deleted', function (w) { w.set('USERS', 'user_id', w.me.id, 'deleted', 'TRUE'); }]];
+  cases.forEach(function (c) {
+    var w = switchWorld(); c[1](w);
+    var before = w.state(), threw = FNS.every(function (f) { return !!w.run(f); });
+    check(c[0] + ': all five throw, nothing changed', threw && w.state() === before);
+  });
+  var w2 = switchWorld();
+  w2.set('COMPANIES', 'company_id', 'C_TV', 'status', 'DISABLED');
+  var u0 = J(w2.user(w2.me.id));
+  check('TestVendor not ACTIVE: testVendor throws, tester unchanged', !!w2.run('testVendor') && J(w2.user(w2.me.id)) === u0);
+  w2.set('COMPANIES', 'company_id', C_SI, 'company_name', 'Renamed');
+  check('Sinopec company not found: testSinopec throws, tester unchanged', !!w2.run('testSinopec') && J(w2.user(w2.me.id)) === u0);
+});
+
+section('test switch: roles, test users, reruns, other people', function () {
+  var w = switchWorld();
+  var others = function () { return J(w.rows('USERS').filter(function (u) { return [w.me.id, 'test-sinopec', 'test-ptt'].indexOf(String(u.user_id)) === -1; })); };
+  var o0 = others(), mark = w.writes.length, logMark = w.logs.length;
+  must(w.rpc('watcherList', w.me.token, {}));
+  check('testVendor runs from the editor', !w.run('testVendor'));
+  check('works at once: the old session is no longer ADMIN', isErr(w.rpc('watcherList', w.me.token, {}), 'Forbidden'));
+  FNS.slice(0, 4).concat(FNS.slice(0, 4)).forEach(function (f) {
+    var e = w.run(f), u = w.user(w.me.id), want = ROLE_OF[f];
+    check(f + ' sets role / party / company, status stays ACTIVE', !e && u.role === want[0] && u.party === want[1] && String(u.company_id) === want[2] && u.status === 'ACTIVE', J([String(e), u.role, u.party, u.company_id]));
+  });
+  var si = w.user('test-sinopec'), pt = w.user('test-ptt');
+  check('two test users, never doubled', w.users('test-sinopec') === 1 && w.users('test-ptt') === 1);
+  check('their names, roles, ACTIVE', si.full_name === 'TEST Sinopec signer' && si.role === 'CONTRACTOR' && si.status === 'ACTIVE' && pt.full_name === 'TEST PTT signer' && pt.role === 'OWNER' && pt.status === 'ACTIVE', J([si, pt]));
+  check('no line_user_id, no LINE, the tester email', [si, pt].every(function (u) { return !String(u.line_user_id) && String(u.line_friend).toUpperCase() !== 'TRUE' && String(u.email).replace(/^'/, '') === 'boss@x.test'; }), J([si, pt]));
+  check('no other user row changed', others() === o0);
+  check('every write under the lock', w.writes.slice(mark).filter(function (x) { return /USERS|REPORT_SIGNERS|WATCHERS/.test(x.tab) && !x.lock; }).length === 0 && w.locks.held === 0);
+  check('EVENT_LOG test_switch written', w.rows('EVENT_LOG').filter(function (e) { return J(e).indexOf('test_switch') !== -1; }).length >= 9);
+  var said = w.logs.slice(logMark).join('\n');
+  check('log has no email, user id, LINE id or company id', !/@|test-sinopec|test-ptt|Uline|C_TV/.test(said) && [w.me.id, C_SI, C_PT].every(function (x) { return said.indexOf(x) === -1; }), said.slice(0, 400));
+});
+
+section('test switch: signer rows, whole run, testEnd', function () {
+  var w = switchWorld(), foreign = fresh(w);
+  must(submit5(w, foreign));                                    /* someone else's report, waiting for Sinopec */
+  if (w.run('testVendor')) throw new Error('testVendor failed');
+  var a = mine(w), b = mine(w), d = mine(w);
+  must(mySubmit(w, a)); must(mySubmit(w, b));
+  var fr = J(w.rows('REPORT_SIGNERS').filter(function (x) { return String(x.report_id) === foreign.report_id; }));
+  var rep0 = J(w.tabs.REPORTS);
+  w.run('testPtt');
+  check('testPtt adds nothing while the reports wait for Sinopec', !w.rs(a, w.me.id).length && !w.rs(b, w.me.id).length);
+  w.run('testSinopec'); w.run('testSinopec');
+  check('testSinopec: tester picked once on each waiting own report', [a, b].every(function (r) { var x = w.rs(r, w.me.id); return x.length === 1 && x[0].step === 'SINOPEC'; }), J([w.rs(a, w.me.id), w.rs(b, w.me.id)]));
+  check('... not on the draft, not on the other vendor report; no report row changed', !w.rs(d, w.me.id).length && J(w.rows('REPORT_SIGNERS').filter(function (x) { return String(x.report_id) === foreign.report_id; })) === fr && J(w.tabs.REPORTS) === rep0);
+  check('tester can sign as Sinopec', mySign(w, a).ok && mySign(w, b, 'REJECT', { comment: 'redo' }).ok);
+  w.run('testPtt');
+  check('testPtt: picked on the one now waiting for PTT only', w.rs(a, w.me.id).filter(function (x) { return x.step === 'PTT'; }).length === 1 && !w.rs(b, w.me.id).some(function (x) { return x.step === 'PTT'; }));
+  check('tester can sign as PTT -> COMPLETED', mySign(w, a).ok && w.rowR(a).status === 'COMPLETED', J(w.rowR(a).status));
+  w.run('testVendor');
+  var again = mySubmit(w, b);
+  check('rejected report resubmits although the tester is still in its Sinopec list', again.ok, J(again));
+  var code = w.rpc('editCodeRequest', w.me.token, { report_id: b.report_id, reason: 'fix' });
+  check('edit code request reaches TEST Sinopec signer by mail', code.ok && w.mail.some(function (m) { return m.to === 'boss@x.test' && /Code: \d{6}/.test(m.body); }), J(code));
+  w.run('testAdmin');
+  must(w.rpc('watcherSave', w.me.token, { user_id: 'test-sinopec', scope_type: 'ALL', scope_value: '' }));
+  must(w.rpc('reportSignersSet', w.me.token, { report_id: foreign.report_id, sinopec: [w.ct.id, w.ct2.id], ptt: [w.ow.id] }));
+  w.run('testVendor');
+  var owners = J(w.rows('USERS').filter(function (u) { return [w.me.id, 'test-sinopec', 'test-ptt'].indexOf(String(u.user_id)) === -1; }));
+  var reps = J(w.tabs.REPORTS), nSig = J(w.tabs.SIGNATURES);
+  var e = w.run('testEnd'), u = w.user(w.me.id);
+  check('testEnd from VENDOR: tester ADMIN / OWNER / PTT / ACTIVE, not deleted', !e && u.role === 'ADMIN' && u.party === 'OWNER' && String(u.company_id) === C_PT && u.status === 'ACTIVE' && String(u.deleted).toUpperCase() !== 'TRUE', J([String(e), u]));
+  check('... and works as ADMIN at once with the same session', w.rpc('watcherList', w.me.token, {}).ok && w.rpc('userList', w.me.token, {}).ok);
+  check('test users DISABLED + deleted', ['test-sinopec', 'test-ptt'].every(function (id) { var x = w.user(id); return x.status === 'DISABLED' && String(x.deleted).toUpperCase() === 'TRUE'; }));
+  check('tester and test signer rows gone from own reports', [a, b, d].every(function (r) { return !w.rs(r, w.me.id).length && !w.rs(r, 'test-sinopec').length && !w.rs(r, 'test-ptt').length; }));
+  check('other vendor report signers untouched; reports and signatures stay; other users unchanged', w.rs(foreign, w.ct.id).length === 1 && w.rs(foreign, w.ow.id).length === 1 && J(w.tabs.REPORTS) === reps && J(w.tabs.SIGNATURES) === nSig && J(w.rows('USERS').filter(function (x) { return [w.me.id, 'test-sinopec', 'test-ptt'].indexOf(String(x.user_id)) === -1; })) === owners);
+  check('REV 05: testEnd leaves no live watcher row of a test user', !w.rows('WATCHERS').some(function (x) { return /^test-/.test(String(x.user_id)) && String(x.deleted).toUpperCase() !== 'TRUE'; }));
+  var e2 = w.run('testEnd');
+  check('testEnd twice is harmless', !e2 && w.user(w.me.id).role === 'ADMIN', String(e2));
+  w.run('testVendor');
+  check('a later test call revives the two users, still one row each', w.users('test-sinopec') === 1 && w.users('test-ptt') === 1 && ['test-sinopec', 'test-ptt'].every(function (id) { var x = w.user(id); return x.status === 'ACTIVE' && String(x.deleted).toUpperCase() !== 'TRUE'; }));
+});
+
 section('privacy and locks', function () {
   var w = world5(), rep = done(w);
   w.replies.length = 0; w.logs.length = 0;

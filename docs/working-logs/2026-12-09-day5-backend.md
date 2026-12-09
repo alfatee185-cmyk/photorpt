@@ -41,6 +41,14 @@ Contract day5 REV 03. Spec v0.7 §10–11.
 - **Implementation:** `src/Pdf.gs` 03. Commit: `git:3cd441a`
 - **Result:** qa PASS offline: es5check OK, `node --check` OK, day4 505/0, day5 278/0. Not deployed.
 
+### T36: test switch (2026-12-09)
+
+- **Context:** tp has one LINE account and must test every role (contract day5 REV 04, "Test switch"). tp approved test users in the live sheet.
+- **Decision:** `testVendor / testSinopec / testPtt / testAdmin / testEnd`, editor only. Everything is looked up before the first write. `testAdmin` and `testEnd` set `party` back to OWNER, as tp's ADMIN row had it (HANDOFF).
+- **Implementation:** new `src/TestTools.gs` 03 (REV 05: `testEnd` also tombstones the test users' WATCHERS rows); nothing else in `src/` uses it. **Delete it before the pilot.** Commit: `git:pending`
+- **Result:** qa PASS offline on `TestTools.gs` 03: es5check OK, `node --check` OK, all backend suites pass (day5 321/0). Not run live.
+- **Next:** tp runs the switch from the Apps Script editor; `testEnd` and delete the file before the pilot.
+
 ## Result
 
 > [!check] Result

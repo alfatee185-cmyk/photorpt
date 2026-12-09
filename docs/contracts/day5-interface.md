@@ -1,6 +1,6 @@
 # Day 5 interface contract (back ↔ front ↔ qa) — owned by main
 
-REV 03 · 2026-12-09 (clarifications at the end win over the text above). Spec v0.7 §10, §11, §13. Adds to day1 REV 04, day2 REV 03, day3 REV 02, day4 REV 05, which still apply. Change only through main.
+REV 05 · 2026-12-09 (clarifications at the end win over the text above). Spec v0.7 §10, §11, §13. Adds to day1 REV 04, day2 REV 03, day3 REV 02, day4 REV 05, which still apply. Change only through main.
 Scope: archived PDF + JOBS, print view, report notices, watchers, one sweep trigger, "no connection" text.
 Not today: pending digest, backup, OCR, rich menu, the "don't close LINE" warning (waits for tp).
 
@@ -111,3 +111,25 @@ Pdf = `{status: NONE | PENDING | RUNNING | READY | FAILED}`. `reportGet` gains `
 8. New event `admin_alert` (outbox, every ACTIVE ADMIN, + Telegram): a step starts waiting with no active picked signer; a PDF finally failed. If `queueNotices_` itself fails, the notice is lost: log it to console and EVENT_LOG `notice_lost`.
 9. `pdf_email` is never claimed by a flush. pdfEmail keeps the 10-mail reserve → `{sent: false}`.
 10. `reopened` / `voided` of a report that was COMPLETED goes to the whole `completed` list + watchers (`fyi_cancelled`): they hold a PDF that is no longer valid, and the text says so. From other states: the submitter only. (Default by main; told to tp.)
+
+## REV 04: upload bar + test switch (tp, 9 Dec)
+
+**Upload bar (client).** While any photo on this phone is not uploaded, every view after login shows one bar (fixed, must not cover buttons, 320 px):
+- A progress bar + "Uploading photos: n of m". m = photos queued since the queue was last empty (after a reload: those still waiting), n = those done. Counted per photo, because the server call gives no byte progress; it never goes backwards, and a photo removed from the queue lowers m.
+- Below it, always: "Don't close LINE until all photos are uploaded." Outside LINE (no `Line/` in the user agent): "Don't close this page until all photos are uploaded."
+- Not moving: "No connection. n of m uploaded, the rest will continue by itself." A photo that needs the user (failed for good) → "n photos need attention" + [Open], which opens that report.
+- All done: full bar, "All photos uploaded. You can close LINE." (outside LINE: "this page") for 5 s, then gone.
+
+**Test switch (TestTools.gs, temporary, removed before the pilot).** Lets one LINE account play every role. Public names without arguments, each refused unless `isEditorCall_()`; under the lock; EVENT_LOG `test_switch`; the log prints names only, never an email or id.
+- "The tester" = the one live USERS row with a line_user_id whose email is in ADMIN_EMAILS; none or several → throw, nothing changed.
+- `testVendor()`, `testSinopec()`, `testPtt()`, `testAdmin()`: set the tester's role, party and company_id (TestVendor / Sinopec / PTT / PTT; ADMIN keeps party as the live rows use it), drop the cached user so it works at once. Company not found or not ACTIVE → throw.
+- Every one of them first makes sure two ACTIVE users exist: "TEST Sinopec signer" (CONTRACTOR) and "TEST PTT signer" (OWNER), fixed user_ids `test-sinopec`, `test-ptt`, no line_user_id, the tester's email (so mail to signers can be seen). Rerun-safe: never doubled.
+- `testSinopec()` / `testPtt()` also add the tester as a picked signer of that step on every live report the tester created that is now waiting for it. Nobody else's report is touched.
+- `testEnd()`: tester back to ADMIN as in `testAdmin()`; the two test users DISABLED + deleted; their and the tester's live REPORT_SIGNERS rows on the tester's reports tombstoned. Reports stay; tp voids them in the app. A later `test…()` call revives the two users.
+
+## REV 05 (main, from qa, on REV 04)
+
+1. "No connection…" only after err `Offline` (or `navigator.onLine` false). Other waits (Timeout, Busy, ServerError): "Waiting to try again. n of m uploaded."
+2. A photo that failed for good stays in m. "All photos uploaded" never shows while one remains. Others still moving → progress line + "n photos need attention". [Open] = the report of the oldest failed one.
+3. The bar is hidden in the print view and in `@media print`.
+4. `testEnd()` also tombstones WATCHERS rows of `test-sinopec` / `test-ptt`.
