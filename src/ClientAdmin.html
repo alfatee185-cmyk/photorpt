@@ -1,14 +1,16 @@
 <!--
   FILE    : ClientAdmin.html
   PROJECT : PhotoRpt — HtmlService client
-  REV     : 02
-  DATE    : 07/12/2026 09:05
+  REV     : 03
+  DATE    : 09/12/2026 10:00
   AUTHOR  : tp
-  SUMMARY : ADMIN screens: Users (pending approval, edit) and Companies (list,
-            add, edit). Contract day2-interface REV 01.
+  SUMMARY : ADMIN screens: Users (pending approval, edit), Companies (list,
+            add, edit) and Watchers (list, add, remove). Contract day2-interface
+            REV 01, day5-interface REV 01.
   REVISION HISTORY:
   Rev 01 | 07/12/2026 08:10 | Initial creation (T13)
   Rev 02 | 07/12/2026 09:05 | qa: a failed approve / reject also re-enables a card rebuilt meanwhile
+  Rev 03 | 09/12/2026 10:00 | T32: Watchers screen
 -->
 <section id="view-users" class="view wide" hidden>
   <button type="button" id="users-back" class="btn btn-quiet">&larr; Home</button>
@@ -120,6 +122,40 @@
     </div>
     <button type="submit" id="ce-save" class="btn btn-primary">Save</button>
   </form>
+</section>
+
+<section id="view-watchers" class="view wide" hidden>
+  <button type="button" id="wa-back" class="btn btn-quiet">&larr; Home</button>
+  <h1>Watchers</h1>
+  <p class="muted">A watcher gets a copy of the report notices, for information only.</p>
+  <p id="wa-msg" class="success" role="status" hidden></p>
+  <p id="wa-error" class="err" role="alert" hidden></p>
+  <button type="button" id="wa-add" class="btn btn-primary" disabled>Add watcher</button>
+  <form id="wa-form" class="card" novalidate hidden>
+    <h2>Add watcher</h2>
+    <div class="field" id="f-wa-user_id">
+      <label for="wa-search">User</label>
+      <input type="search" id="wa-search" maxlength="100" autocomplete="off" placeholder="Search name or company">
+      <div id="wa-results" class="results"></div>
+      <div class="err" id="e-wa-user_id" role="alert" hidden></div>
+    </div>
+    <div class="field" id="f-wa-scope_type">
+      <label for="wa-scope_type">Watches</label>
+      <select id="wa-scope_type"></select>
+      <div class="err" id="e-wa-scope_type" role="alert" hidden></div>
+    </div>
+    <div class="field" id="f-wa-scope_value">
+      <label for="wa-scope_value" id="wa-value-label">Value</label>
+      <select id="wa-scope_value"></select>
+      <div class="err" id="e-wa-scope_value" role="alert" hidden></div>
+    </div>
+    <button type="submit" id="wa-save" class="btn btn-primary">Save watcher</button>
+    <button type="button" id="wa-cancel" class="btn btn-quiet">Cancel</button>
+  </form>
+  <p id="wa-loading" class="muted" hidden>Loading&hellip;</p>
+  <button type="button" id="wa-retry" class="btn" hidden>Try again</button>
+  <p id="wa-empty" class="muted" hidden>No watchers yet.</p>
+  <div id="wa-list" class="list"></div>
 </section>
 
 <script>
@@ -617,7 +653,282 @@ var Admin = (function () {
     return false;
   }
 
+  /* ---------- watchers ---------- */
+  var WA_FIELDS = ['user_id', 'scope_type', 'scope_value'];
+  var SCOPES = [['ALL', 'All reports'], ['COMPANY', 'One vendor company'], ['STEP', 'One signing step']];
+  var STEP_OPTIONS = [['VENDOR', 'Vendor'], ['SINOPEC', 'Sinopec'], ['PTT', 'PTT / WTL']];
+  var RESULTS_MAX = 20;
+  var watchers = [];
+  var waUsers = [];
+  var waPicked = null;
+  var waSeq = 0;
+  var waArmed = null;   /* {id, timer} second tap pending */
+  var waBusy = '';      /* watch_id being removed */
+  var waSaving = false;
+
+  function waMessage(msg, error) {
+    el('wa-msg').textContent = msg || '';
+    el('wa-msg').hidden = !msg;
+    el('wa-error').textContent = error || '';
+    el('wa-error').hidden = !error;
+  }
+
+  function waWhy(res) {
+    return res.err === 'Offline' ? OFFLINE_TEXT : 'Not confirmed. Check the list and try again.';
+  }
+
+  function waDisarm() {
+    if (waArmed) clearTimeout(waArmed.timer);
+    waArmed = null;
+  }
+
+  function watcherCard(w) {
+    var card = Ui.node('div', 'card watcher-card');
+    var on = !!waArmed && waArmed.id === w.watch_id;
+    var line;
+    var b;
+    card.setAttribute('data-watch', w.watch_id);
+    card.appendChild(Ui.node('h3', '', w.full_name));
+    card.appendChild(Ui.node('p', 'muted', w.company_name));
+    line = Ui.node('p', '', w.scope_label || w.scope_value || w.scope_type);
+    if (w.active === false) {
+      line.appendChild(document.createTextNode(' '));
+      line.appendChild(Ui.node('span', 'badge bad', 'Not active'));
+    }
+    card.appendChild(line);
+    b = Ui.button(waBusy === w.watch_id ? 'Removing…' : (on ? 'Tap again to remove' : 'Remove'),
+      'btn-danger act-remove' + (on ? ' armed' : ''), function () { removeTap(w); });
+    b.disabled = !!waBusy;
+    card.appendChild(b);
+    return card;
+  }
+
+  function renderWatchers() {
+    var box = el('wa-list');
+    var i;
+    box.innerHTML = '';
+    for (i = 0; i < watchers.length; i++) box.appendChild(watcherCard(watchers[i]));
+    el('wa-empty').hidden = watchers.length > 0;
+  }
+
+  function removeTap(w) {
+    var seq = waSeq;
+    if (waBusy) return;
+    waMessage('', '');
+    if (!waArmed || waArmed.id !== w.watch_id) {
+      waDisarm();
+      waArmed = { id: w.watch_id, timer: setTimeout(function () { waArmed = null; renderWatchers(); }, ARM_MS) };
+      renderWatchers();
+      return;
+    }
+    waDisarm();
+    waBusy = w.watch_id;
+    renderWatchers();
+    rpc('watcherDelete', { watch_id: w.watch_id }, function (res) {
+      var i;
+      if (seq !== waSeq) return;
+      waBusy = '';
+      if (res.ok || res.err === 'NotFound') {
+        i = indexOfId(watchers, 'watch_id', w.watch_id);
+        if (i !== -1) watchers.splice(i, 1);
+        waMessage('Removed: ' + w.full_name, '');
+      } else {
+        waMessage('', waWhy(res));
+      }
+      renderWatchers();
+    }, { silent: true });
+  }
+
+  function loadWatchers() {
+    var seq = ++waSeq;
+    var left = 3;
+    var failed = false;
+    var got = {};
+
+    function part(name, res) {
+      if (seq !== waSeq) return;
+      if (!res.ok || !res.data) failed = true;
+      got[name] = res.data;
+      if (--left) return;
+      el('wa-loading').hidden = true;
+      if (failed) {
+        el('wa-retry').hidden = false;
+        return;
+      }
+      watchers = got.watchers;
+      waUsers = got.users;
+      companies = got.companies;
+      el('wa-add').disabled = false;
+      renderWatchers();
+    }
+
+    waDisarm();
+    waBusy = '';
+    watchers = [];
+    waMessage('', '');
+    closeWatcherForm();
+    el('wa-list').innerHTML = '';
+    el('wa-empty').hidden = true;
+    el('wa-retry').hidden = true;
+    el('wa-add').disabled = true;
+    el('wa-loading').hidden = false;
+    rpc('watcherList', {}, function (res) { part('watchers', res); });
+    rpc('userList', {}, function (res) { part('users', res); });
+    rpc('companyAdminList', {}, function (res) { part('companies', res); });
+  }
+
+  function openWatchers() {
+    App.show('watchers');
+    loadWatchers();
+  }
+
+  /* the values allowed for the chosen user and scope */
+  function fillValues(selected) {
+    var type = el('wa-scope_type').value;
+    var vendor = waPicked && waPicked.role === 'VENDOR';
+    var options = [['', type === 'STEP' ? 'Select step' : 'Select company']];
+    var i;
+    var c;
+    el('f-wa-scope_value').hidden = type === 'ALL';
+    el('wa-value-label').textContent = type === 'STEP' ? 'Step' : 'Vendor company';
+    if (type === 'STEP') {
+      options = options.concat(STEP_OPTIONS);
+    } else if (vendor) {
+      options = [[waPicked.company_id, waPicked.company_name]];
+      selected = waPicked.company_id;
+    } else {
+      for (i = 0; i < companies.length; i++) {
+        c = companies[i];
+        if (c.party === 'VENDOR' && c.status === 'ACTIVE') options.push([c.company_id, c.company_name]);
+      }
+    }
+    Ui.fillSelect(el('wa-scope_value'), options, selected);
+  }
+
+  /* a vendor user may only watch the reports of their own company */
+  function fillScopes() {
+    var vendor = waPicked && waPicked.role === 'VENDOR';
+    Ui.fillSelect(el('wa-scope_type'), vendor ? [SCOPES[1]] : SCOPES, vendor ? 'COMPANY' : el('wa-scope_type').value);
+    fillValues(el('wa-scope_value').value);
+  }
+
+  function userLine(u) {
+    return (u.full_name || u.display_name) + (u.company_name ? ' · ' + u.company_name : '');
+  }
+
+  function pickUser(u) {
+    waPicked = u;
+    el('wa-search').value = userLine(u);
+    el('wa-results').innerHTML = '';
+    Ui.showErrors('wa', WA_FIELDS, {});
+    fillScopes();
+  }
+
+  function userResult(u) {
+    var b = Ui.node('button', 'suggest-item', userLine(u));
+    b.type = 'button';
+    b.setAttribute('data-user', u.user_id);
+    b.onclick = function () { pickUser(u); };
+    return b;
+  }
+
+  function searchUsers() {
+    var text = Ui.trim(el('wa-search').value).toLowerCase();
+    var box = el('wa-results');
+    var n = 0;
+    var i;
+    box.innerHTML = '';
+    for (i = 0; i < waUsers.length && n < RESULTS_MAX; i++) {
+      if (waUsers[i].status !== 'ACTIVE' || userLine(waUsers[i]).toLowerCase().indexOf(text) === -1) continue;
+      box.appendChild(userResult(waUsers[i]));
+      n++;
+    }
+    if (!n) box.appendChild(Ui.node('p', 'muted', 'No active user found.'));
+  }
+
+  function setWatcherSaving(on) {
+    var nodes = el('wa-form').querySelectorAll('input, select, button');
+    var i;
+    waSaving = on;
+    for (i = 0; i < nodes.length; i++) nodes[i].disabled = on;
+    el('wa-save').textContent = on ? 'Saving…' : 'Save watcher';
+  }
+
+  function closeWatcherForm() {
+    waPicked = null;
+    setWatcherSaving(false);
+    el('wa-form').hidden = true;
+    el('wa-add').hidden = false;
+  }
+
+  function openWatcherForm() {
+    Banner.hide();
+    waMessage('', '');
+    waPicked = null;
+    el('wa-search').value = '';
+    el('wa-scope_type').value = '';
+    Ui.showErrors('wa', WA_FIELDS, {});
+    fillScopes();
+    searchUsers();
+    el('wa-add').hidden = true;
+    el('wa-form').hidden = false;
+  }
+
+  function submitWatcher(ev) {
+    var seq = waSeq;
+    var v;
+    var errs = {};
+    ev.preventDefault();
+    if (waSaving) return false;
+    v = {
+      user_id: waPicked ? waPicked.user_id : '',
+      scope_type: el('wa-scope_type').value,
+      scope_value: el('wa-scope_type').value === 'ALL' ? '' : el('wa-scope_value').value
+    };
+    if (!v.user_id) errs.user_id = 'Choose a user from the list.';
+    if (v.scope_type !== 'ALL' && !v.scope_value) errs.scope_value = 'Choose a value.';
+    waMessage('', '');
+    if (Ui.showErrors('wa', WA_FIELDS, errs)) return false;
+    Banner.hide();
+    setWatcherSaving(true);
+    rpc('watcherSave', v, function (res) {
+      var i;
+      if (seq !== waSeq) return;
+      setWatcherSaving(false);
+      if (res.ok && res.data) {
+        i = indexOfId(watchers, 'watch_id', res.data.watch_id);
+        if (i === -1) watchers.push(res.data);
+        else watchers[i] = res.data;
+        watchers.sort(function (a, b) { return String(a.full_name).localeCompare(String(b.full_name)); });
+        closeWatcherForm();
+        renderWatchers();
+        waMessage('Saved: ' + res.data.full_name, '');
+      } else if (res.err === 'Invalid') {
+        Ui.serverInvalid('wa', WA_FIELDS, res.detail, {
+          user_id: 'This user is not active.',
+          scope_type: 'A vendor user can only watch their own company.',
+          scope_value: 'Choose a value.'
+        });
+      } else {
+        waMessage('', waWhy(res));
+      }
+    }, { silent: true });
+    return false;
+  }
+
   function init() {
+    el('wa-back').onclick = function () { Banner.hide(); waDisarm(); App.goHome(); };
+    el('wa-retry').onclick = function () { Banner.hide(); loadWatchers(); };
+    el('wa-add').onclick = openWatcherForm;
+    el('wa-cancel').onclick = function () { Banner.hide(); closeWatcherForm(); };
+    el('wa-form').onsubmit = submitWatcher;
+    el('wa-scope_type').onchange = function () { Ui.showErrors('wa', WA_FIELDS, {}); fillValues(''); };
+    el('wa-scope_value').onchange = function () { Ui.fieldError('wa', 'scope_value', ''); };
+    el('wa-search').oninput = function () {
+      waPicked = null;
+      fillScopes();
+      searchUsers();
+    };
     el('users-back').onclick = function () { Banner.hide(); App.goHome(); };
     el('users-retry').onclick = function () { Banner.hide(); loadUsers(); };
     el('users-reload').onclick = function () { Banner.hide(); loadUsers(); };
@@ -640,7 +951,8 @@ var Admin = (function () {
   return {
     loadPendingCount: loadPendingCount,
     openUsers: openUsers,
-    openCompanies: openCompanies
+    openCompanies: openCompanies,
+    openWatchers: openWatchers
   };
 }());
 </script>

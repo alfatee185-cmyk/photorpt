@@ -1,0 +1,808 @@
+<!--
+  FILE    : ClientPrint.html
+  PROJECT : PhotoRpt — HtmlService client
+  REV     : 01
+  DATE    : 09/12/2026 10:00
+  AUTHOR  : tp
+  SUMMARY : PdfBox = the PDF block on the report detail (build, wait, download,
+            email). PrintView = the A4 print view of a report, same page order as
+            the archived PDF. Contract day5-interface REV 03. The PDF block
+            markup is in ClientDetail; QR library loader is Lib in ClientSign.
+  REVISION HISTORY:
+  Rev 01 | 09/12/2026 10:00 | Initial creation (T32)
+-->
+<style>
+  @page { size: A4; margin: 12mm; }
+  #pv { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 20; overflow: auto; background: #6f7a85; }
+  .pv-bar { position: -webkit-sticky; position: sticky; top: 0; left: 0; z-index: 2; background: #f3f5f7; padding: 10px 16px 0; border-bottom: 1px solid #b6c0c9; }
+  .pv-bar p { margin: 0 0 8px; }
+  .pv-bar .btn-row { max-width: 528px; }
+  /* every measure is in mm / pt, so what is fitted on screen is what is printed */
+  .pv-sheet { position: relative; display: flex; flex-direction: column; width: 186mm; height: 270mm; margin: 0 auto; overflow: hidden; background: #fff; color: #000; font: 10pt/1.5 Sarabun, "TH Sarabun New", Thonburi, "Noto Sans Thai", Arial, sans-serif; }
+  .pv-paper { width: 210mm; margin: 12px auto; padding: 12mm 0; background: #fff; box-shadow: 0 1px 6px rgba(0,0,0,.35); }
+  .pv-body { flex: 1 1 0; min-height: 0; overflow: hidden; }
+  .pv-foot { flex: 0 0 6mm; height: 6mm; border-top: .3mm solid #888; font-size: 8pt; text-align: center; white-space: nowrap; overflow: hidden; }
+  .pv-head { display: flex; align-items: flex-start; margin: 0 0 3mm; }
+  .pv-head-text { flex: 1; min-width: 0; overflow-wrap: anywhere; word-wrap: break-word; }
+  .pv-head h1 { font-size: 16pt; line-height: 1.3; margin: 0 0 2mm; }
+  .pv-head p { margin: 0; font-size: 11pt; }
+  /* fixed height: the picture arrives after page 1 is fitted */
+  .pv-qr { flex: 0 0 34mm; width: 34mm; height: 34mm; margin-left: 4mm; overflow: hidden; }
+  .pv-qr img { display: block; width: 34mm; height: 34mm; image-rendering: pixelated; }
+  .pv-qr p { font-size: 6.5pt; line-height: 1.25; word-break: break-all; }
+  .pv-sheet table { width: 100%; border-collapse: collapse; table-layout: fixed; margin: 0 0 3mm; }
+  .pv-sheet th, .pv-sheet td { border: .25mm solid #666; padding: .6mm 1.5mm; text-align: left; vertical-align: top; overflow-wrap: anywhere; word-wrap: break-word; }
+  .pv-fields th { width: 32mm; font-weight: 700; }
+  .pv-text { white-space: pre-wrap; overflow-wrap: anywhere; word-wrap: break-word; }
+  .pv-sheet h2 { font-size: 11pt; margin: 0 0 1mm; }
+  .pv-sig-img { height: 18mm; margin: 0 0 1mm; }
+  .pv-sig-img img { display: block; width: 100%; height: 100%; object-fit: contain; }
+  .pv-comment { margin: 0 0 1.5mm; }
+  .pv-grid { display: flex; flex-wrap: wrap; justify-content: space-between; align-content: flex-start; }
+  .pv-photo { display: flex; flex-direction: column; width: 91.5mm; height: 87mm; margin: 0 0 1mm; overflow: hidden; }
+  .pv-pic { flex: 1 1 0; min-height: 0; position: relative; background: #f0f0f0; }
+  .pv-pic img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: contain; background: #fff; }
+  .pv-cap { flex: 0 0 auto; font-size: 9pt; line-height: 1.4; overflow-wrap: anywhere; word-wrap: break-word; }
+  .pv-cap div + div { color: #333; }
+  .pv-mark { position: fixed; top: 42%; left: 0; width: 100%; z-index: 1; text-align: center; font: 700 90pt/1 Arial, sans-serif; letter-spacing: 6pt; color: rgba(120, 0, 0, .14); -webkit-transform: rotate(-35deg); transform: rotate(-35deg); pointer-events: none; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  /* [Print] is for PC screens only; the hidden attribute still wins */
+  #rd-print { display: none; }
+  @media screen and (min-width: 800px) and (pointer: fine) { #rd-print { display: block; } }
+  @media print {
+    html.pv-open, html.pv-open body { overflow: visible !important; height: auto; background: #fff; }
+    html.pv-open body > *:not(#pv) { display: none !important; }
+    #pv { position: static; overflow: visible; background: #fff; }
+    .pv-bar { display: none; }
+    .pv-paper { width: auto; margin: 0; padding: 0; box-shadow: none; page-break-after: always; break-after: page; }
+    .pv-paper:last-child { page-break-after: auto; break-after: auto; }
+    .pv-sheet { margin: 0; page-break-inside: avoid; }
+  }
+</style>
+
+<div id="pv" role="dialog" aria-modal="true" aria-label="Print view" hidden>
+  <div class="pv-bar">
+    <p id="pv-status" role="status"></p>
+    <div class="btn-row">
+      <button type="button" id="pv-print" class="btn btn-primary" hidden>Print now</button>
+      <button type="button" id="pv-retry" class="btn" hidden>Retry</button>
+      <button type="button" id="pv-close" class="btn btn-quiet">Close</button>
+    </div>
+  </div>
+  <div id="pv-mark" class="pv-mark" hidden></div>
+  <div id="pv-pages"></div>
+</div>
+
+<script>
+/* ---------- PDF block on the report detail ---------- */
+var PdfBox = (function () {
+  var BUILD_MS = 330000;
+  var GET_MS = 120000;
+  var MAIL_MS = 60000;
+  var POLL_MS = 15000;
+  var POLL_FOR_MS = 6 * 60 * 1000;
+  var NO_CONNECTION = 'No connection. Check your signal and try again.';
+  var el = Ui.el;
+  var building = {};   /* report_id + rev -> true while pdfBuild is in flight */
+  var cur = null;      /* state of the completed report on screen */
+
+  function key(c) { return c.id + ' ' + c.rev; }
+
+  function onScreen() { return App.current() === 'report' || App.current() === 'photo'; }
+
+  function status() { return (cur && cur.report.pdf && cur.report.pdf.status) || 'NONE'; }
+
+  function drop() {
+    if (!cur) return;
+    clearTimeout(cur.timer);
+    if (cur.url) window.URL.revokeObjectURL(cur.url);
+    cur = null;
+    el('rd-pdf-save').removeAttribute('href');
+  }
+
+  function say(text, bad) {
+    cur.msg = text || '';
+    cur.bad = !!bad;
+  }
+
+  function paint() {
+    var s;
+    var ready;
+    var waiting;
+    var text = '';
+    if (!cur) {
+      el('rd-pdf').hidden = true;
+      return;
+    }
+    s = status();
+    ready = s === 'READY';
+    waiting = !ready && (s !== 'FAILED' || building[key(cur)]);
+    if (waiting) text = cur.gaveUp ? 'The PDF is not ready yet. It will be sent by email.' : 'Preparing PDF…';
+    else if (s === 'FAILED') text = 'The PDF could not be made.';
+    el('rd-pdf').hidden = false;
+    el('rd-pdf-state').textContent = text;
+    el('rd-pdf-state').hidden = !text;
+    el('rd-pdf-get').hidden = !ready || !!cur.url;
+    el('rd-pdf-get').disabled = cur.getting;
+    el('rd-pdf-get').textContent = cur.getting ? 'Getting the PDF…' : 'Download PDF';
+    el('rd-pdf-save').hidden = !ready || !cur.url;
+    el('rd-pdf-hint').hidden = !ready || !cur.url;
+    el('rd-pdf-mail').hidden = !ready;
+    el('rd-pdf-mail').disabled = cur.mailing;
+    el('rd-pdf-mail').textContent = cur.mailing ? 'Sending…' : 'Email me the PDF';
+    el('rd-pdf-retry').hidden = waiting || s !== 'FAILED' || !(cur.report.can && cur.report.can.pdf_retry);
+    el('rd-pdf-check').hidden = !(waiting && cur.gaveUp);
+    el('rd-pdf-msg').textContent = cur.msg;
+    el('rd-pdf-msg').className = cur.bad ? 'err' : 'success';
+    el('rd-pdf-msg').hidden = !cur.msg;
+  }
+
+  function poll() {
+    if (!cur || cur.timer || cur.gaveUp) return;
+    if (!cur.until) cur.until = Date.now() + POLL_FOR_MS;
+    cur.timer = setTimeout(tick, POLL_MS);
+  }
+
+  function take(pdf) {
+    cur.report.pdf = pdf;
+    /* reportGet answers this for the status it saw; a later FAILED needs it too */
+    if (pdf.status === 'FAILED' && cur.report.can) cur.report.can.pdf_retry = (App.user() || {}).role === 'ADMIN';
+    if (pdf.status === 'READY' || pdf.status === 'FAILED') {
+      clearTimeout(cur.timer);
+      cur.timer = null;
+      cur.gaveUp = false;
+    } else {
+      poll();
+    }
+  }
+
+  function tick() {
+    var mine = cur;
+    if (!mine) return;
+    mine.timer = null;
+    if (!onScreen()) return;
+    if (Date.now() >= mine.until) {
+      mine.gaveUp = true;
+      paint();
+      return;
+    }
+    rpc('pdfStatus', { report_id: mine.id }, function (res) {
+      if (cur !== mine) return;
+      if (res.ok && res.data) take(res.data);
+      else poll();
+      paint();
+    }, { silent: true });
+  }
+
+  /* the status of the report itself changed under us */
+  function gone() {
+    drop();
+    paint();
+    Detail.reload();
+  }
+
+  function build() {
+    var mine = cur;
+    var k = key(mine);
+    mine.asked = true;
+    mine.gaveUp = false;
+    mine.until = 0;
+    clearTimeout(mine.timer);
+    mine.timer = null;
+    building[k] = true;
+    paint();
+    rpc('pdfBuild', { report_id: mine.id }, function (res) {
+      delete building[k];
+      /* the same report may have been closed and opened again meanwhile */
+      if (!cur || key(cur) !== k) return;
+      /* anything but READY / FAILED, errors included: ask again later */
+      if (res.ok && res.data) take(res.data);
+      else poll();
+      paint();
+      /* the report is no longer completed: show what it is now */
+      if (res.err === 'Conflict') Detail.reload();
+    }, { timeoutMs: BUILD_MS, silent: true });
+  }
+
+  /* called by Sign on every render of the report */
+  function render(r) {
+    var s;
+    if (!r || r.status !== 'COMPLETED' || !r.pdf) {
+      drop();
+      paint();
+      return;
+    }
+    if (!cur || cur.id !== r.report_id || cur.rev !== r.rev) {
+      drop();
+      cur = {
+        id: r.report_id, rev: r.rev, report: r, asked: false, timer: null, until: 0, gaveUp: false,
+        getting: false, mailing: false, url: '', msg: '', bad: false
+      };
+    }
+    cur.report = r;
+    s = status();
+    if (!building[key(cur)] && s !== 'READY' && s !== 'FAILED') {
+      if (s === 'PENDING' && !cur.asked) { build(); return; }
+      poll();
+    }
+    paint();
+  }
+
+  function blobUrl(b64) {
+    var raw = window.atob(b64);
+    var bytes = new window.Uint8Array(raw.length);
+    var i;
+    for (i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+    return window.URL.createObjectURL(new window.Blob([bytes], { type: 'application/pdf' }));
+  }
+
+  function download() {
+    var mine = cur;
+    if (!mine || mine.getting) return;
+    mine.getting = true;
+    say('');
+    paint();
+    rpc('pdfGet', { report_id: mine.id }, function (res) {
+      var a = el('rd-pdf-save');
+      if (cur !== mine) return;
+      mine.getting = false;
+      if (res.ok && res.data && res.data.b64) {
+        try {
+          mine.url = blobUrl(res.data.b64);
+          a.href = mine.url;
+          a.setAttribute('download', res.data.name || 'report.pdf');
+        } catch (e) {
+          if (window.console) console.log('pdf save failed: ' + e.message);
+          say('This browser cannot save the file. Use Email me the PDF.', true);
+        }
+      } else if (res.err === 'Conflict') {
+        gone();
+        return;
+      } else {
+        say(res.err === 'Offline' ? NO_CONNECTION : 'The PDF could not be loaded. Try again or use Email me the PDF.', true);
+      }
+      paint();
+    }, { timeoutMs: GET_MS, silent: true });
+  }
+
+  function email() {
+    var mine = cur;
+    if (!mine || mine.mailing) return;
+    mine.mailing = true;
+    say('');
+    paint();
+    rpc('pdfEmail', { report_id: mine.id }, function (res) {
+      var to = (App.user() || {}).email;
+      if (cur !== mine) return;
+      mine.mailing = false;
+      if (res.ok && res.data && res.data.sent) {
+        say('The PDF was sent to ' + (to || 'your email') + '.');
+      } else if (res.ok) {
+        say('The email could not be sent. Try again later.', true);
+      } else if (res.err === 'Invalid' && res.detail === 'email') {
+        say('Your account has no email address. Ask the admin to add one.', true);
+      } else if (res.err === 'Invalid' && res.detail === 'too_soon') {
+        say('Please wait a minute before you send it again.', true);
+      } else if (res.err === 'Conflict') {
+        gone();
+        return;
+      } else if (res.err === 'Offline') {
+        say(NO_CONNECTION, true);
+      } else {
+        say('Not confirmed. Check your email before you try again.', true);
+      }
+      paint();
+    }, { timeoutMs: MAIL_MS, silent: true });
+  }
+
+  window.addEventListener('load', function () {
+    el('rd-pdf-get').onclick = download;
+    el('rd-pdf-mail').onclick = email;
+    el('rd-pdf-retry').onclick = function () {
+      if (!cur) return;
+      say('');
+      build();
+    };
+    el('rd-pdf-check').onclick = function () { if (cur) build(); };
+  });
+
+  return { render: render };
+}());
+
+/* ---------- print view ---------- */
+var PrintView = (function () {
+  var PARTIES = [['VENDOR', 'Vendor / Subcontractor'], ['SINOPEC', 'Sinopec'], ['PTT', 'PTT / WTL']];
+  var PER_PAGE = 6;
+  var PARALLEL = 3;
+  var PHOTO_MS = 60000;
+  var CAP_MAX_PX = 118;    /* a taller caption gets a smaller font */
+  var START_MIN = 80;
+  var CONTINUED = '… (continued on the last page)';
+  var el = Ui.el;
+  var node = Ui.node;
+  var job = null;          /* the open view */
+  var scrollBack = 0;
+
+  function dash(v) { return v === '' || v === null || v === undefined ? '-' : String(v); }
+
+  function liveSigs(r) {
+    var out = {};
+    var list = r.signatures || [];
+    var i;
+    for (i = 0; i < list.length; i++) {
+      if (!list[i].voided && Number(list[i].rev) === Number(r.rev || 0)) out[list[i].party] = list[i];
+    }
+    return out;
+  }
+
+  function coords(lat, lon) {
+    if (lat === null || lat === undefined || lat === '' || lon === null || lon === undefined || lon === '') return '';
+    return Number(lat).toFixed(6) + ', ' + Number(lon).toFixed(6);
+  }
+
+  /* a cut must not part a Thai vowel or tone mark from its consonant */
+  function cut(text, n) {
+    var c;
+    while (n > 0 && n < text.length) {
+      c = text.charCodeAt(n);
+      if (c === 0x0e31 || c === 0x0e33 || (c >= 0x0e34 && c <= 0x0e3a) || (c >= 0x0e47 && c <= 0x0e4e) ||
+          (c >= 0x0300 && c <= 0x036f) || (c >= 0xdc00 && c <= 0xdfff)) n--;
+      else break;
+    }
+    return n;
+  }
+
+  /* largest n in 0..max for which fits(n) is true */
+  function largest(max, fits) {
+    var lo = 0;
+    var hi = max;
+    var mid;
+    while (lo < hi) {
+      mid = Math.ceil((lo + hi) / 2);
+      if (fits(mid)) lo = mid;
+      else hi = mid - 1;
+    }
+    return lo;
+  }
+
+  /* a sheet = body + footer; returns the box the content goes in */
+  function sheet() {
+    var paper = node('div', 'pv-paper');
+    var page = node('div', 'pv-sheet');
+    var body = node('div', 'pv-body');
+    var content = node('div');
+    body.appendChild(content);
+    page.appendChild(body);
+    page.appendChild(node('div', 'pv-foot'));
+    paper.appendChild(page);
+    el('pv-pages').appendChild(paper);
+    return content;
+  }
+
+  function overflows(content) { return content.offsetHeight > content.parentNode.clientHeight; }
+
+  function row(table, cells) {
+    var tr = node('tr');
+    var td;
+    var i;
+    for (i = 0; i < cells.length; i += 2) {
+      tr.appendChild(node('th', '', cells[i]));
+      td = node('td', 'pv-text', dash(cells[i + 1]));
+      if (cells.length === 2) td.colSpan = 3;
+      tr.appendChild(td);
+    }
+    table.appendChild(tr);
+    return tr.lastChild;
+  }
+
+  /* ---------- page 1 ---------- */
+  function signTable(box, sigs) {
+    var table = node('table', 'pv-signs');
+    var head = node('tr');
+    var body = node('tr');
+    var td;
+    var pic;
+    var img;
+    var s;
+    var i;
+    for (i = 0; i < PARTIES.length; i++) {
+      s = sigs[PARTIES[i][0]];
+      head.appendChild(node('th', '', PARTIES[i][1]));
+      td = node('td');
+      pic = node('div', 'pv-sig-img');
+      td.appendChild(pic);
+      if (s) {
+        img = node('img');
+        img.alt = 'Signature';
+        img.setAttribute('data-sig', s.sig_id);
+        pic.appendChild(img);
+      }
+      td.appendChild(node('div', '', 'Name: ' + dash(s && s.signer_name)));
+      td.appendChild(node('div', '', 'Position: ' + dash(s && s.signer_position)));
+      td.appendChild(node('div', '', 'Company: ' + dash(s && s.company)));
+      td.appendChild(node('div', '', 'Date / time: ' + dash(s && Ui.when(s.signed_at))));
+      td.appendChild(node('div', '', 'Decision: ' + dash(s && Sign.decisionText(s.decision))));
+      body.appendChild(td);
+    }
+    table.appendChild(head);
+    table.appendChild(body);
+    box.appendChild(table);
+  }
+
+  /* returns the long texts that did not fit: [{label, text}] */
+  function firstPage(r) {
+    var box = sheet();
+    var sigs = liveSigs(r);
+    var head = node('div', 'pv-head');
+    var text = node('div', 'pv-head-text');
+    var qr = node('div', 'pv-qr');
+    var table = node('table', 'pv-fields');
+    var info = r.pdf_head || {};
+    var longs = [];
+    var rest = [];
+    var para;
+    var limit;
+    var longest = 0;
+    var size;
+    var s;
+    var i;
+
+    function long(label, value, target, prefix) {
+      longs.push({ label: label, full: String(value), node: target, prefix: prefix || '' });
+      longest = Math.max(longest, String(value).length);
+    }
+
+    function setLimit(n) {
+      var k;
+      var l;
+      for (k = 0; k < longs.length; k++) {
+        l = longs[k];
+        l.node.textContent = l.prefix + (l.full.length > n ? l.full.slice(0, cut(l.full, n)) + CONTINUED : l.full);
+      }
+      return !overflows(box);
+    }
+
+    text.appendChild(node('h1', '', 'INSPECTION PHOTO REPORT'));
+    text.appendChild(node('p', '', 'Report No: ' + r.display_no));
+    text.appendChild(node('p', '', 'Rev: ' + (r.rev || 0)));
+    head.appendChild(text);
+    qr.id = 'pv-qr';
+    head.appendChild(qr);
+    box.appendChild(head);
+
+    if (info.project) row(table, ['Project', info.project]);
+    if (info.contract_no) row(table, ['Contract No', info.contract_no]);
+    row(table, ['RFI No', r.rfi_no || (r.rfi && r.rfi.rfi_no), 'Station / KP', r.station_kp]);
+    row(table, ['Inspection date / time', Ui.when(r.inspection_at), 'Vendor / Sub', r.vendor_name]);
+    row(table, ['System / Package', r.system_package, 'Discipline', r.discipline]);
+    row(table, ['Inspection item', r.title]);
+    row(table, ['Location', coords(r.lat, r.lon), 'Photo count', (r.photos || []).length]);
+    para = row(table, ['Remarks', r.remarks]);
+    if (r.remarks) long('Remarks', r.remarks, para);
+    box.appendChild(table);
+
+    box.appendChild(node('h2', '', 'SIGN-OFF'));
+    signTable(box, sigs);
+
+    box.appendChild(node('h2', '', 'Comments'));
+    for (i = 0; i < PARTIES.length; i++) {
+      s = sigs[PARTIES[i][0]];
+      if (!s || !s.comment) continue;
+      para = node('p', 'pv-comment pv-text', '');
+      box.appendChild(para);
+      long('Comment, ' + PARTIES[i][1] + ' (' + s.signer_name + ')', s.comment, para,
+        PARTIES[i][1] + ' (' + s.signer_name + '): ');
+      longs[longs.length - 1].node.textContent = longs[longs.length - 1].prefix + s.comment;
+    }
+    if (longs.length === (r.remarks ? 1 : 0)) box.appendChild(node('p', 'pv-comment', '-'));
+
+    if (!setLimit(longest)) {
+      /* very long names and titles: a smaller font, so each long text still shows its start */
+      for (size = 10; size > 7 && !setLimit(Math.min(longest, START_MIN)); size -= 0.5) {
+        box.style.fontSize = (size - 0.5) + 'pt';
+      }
+      limit = largest(longest, setLimit);
+      setLimit(limit);
+      for (i = 0; i < longs.length; i++) {
+        if (longs[i].full.length > limit) rest.push({ label: longs[i].label, text: longs[i].full });
+      }
+    }
+    return rest;
+  }
+
+  /* ---------- photo pages ---------- */
+  function photoPages(photos) {
+    var grid = null;
+    var cell;
+    var pic;
+    var img;
+    var cap;
+    var where;
+    var size;
+    var p;
+    var i;
+    for (i = 0; i < photos.length; i++) {
+      p = photos[i];
+      if (i % PER_PAGE === 0) {
+        grid = node('div', 'pv-grid');
+        sheet().appendChild(grid);
+      }
+      cell = node('div', 'pv-photo');
+      pic = node('div', 'pv-pic');
+      img = node('img');
+      img.alt = 'Photo ' + (i + 1);
+      img.setAttribute('data-photo', p.photo_id);
+      pic.appendChild(img);
+      cell.appendChild(pic);
+      cap = node('div', 'pv-cap');
+      cap.appendChild(node('div', '', '#' + (i + 1) + (p.caption ? ' ' + p.caption : '')));
+      cap.appendChild(node('div', '', dash(Ui.when(p.captured_at))));
+      where = coords(p.lat, p.lon);
+      if (where && p.accuracy_m !== null && p.accuracy_m !== undefined && p.accuracy_m !== '') {
+        where += ' ±' + Math.round(p.accuracy_m) + ' m';
+      }
+      cap.appendChild(node('div', '', where || 'No GPS'));
+      cell.appendChild(cap);
+      grid.appendChild(cell);
+      for (size = 9; cap.offsetHeight > CAP_MAX_PX && size > 6; size -= 0.5) cap.style.fontSize = (size - 0.5) + 'pt';
+    }
+  }
+
+  /* ---------- the full text of what page 1 cut short ---------- */
+  function textPages(rest) {
+    var box = null;
+    var item;
+    var block;
+    var body;
+    var text;
+    var more;
+    var n;
+    var space;
+    var i;
+
+    function fits(k) {
+      body.textContent = text.slice(0, cut(text, k));
+      return !overflows(box);
+    }
+
+    for (i = 0; i < rest.length; i++) {
+      item = rest[i];
+      text = item.text;
+      more = false;
+      while (text) {
+        if (!box) box = sheet();
+        block = node('div', 'pv-more');
+        block.appendChild(node('h2', '', item.label + (more ? ' (continued)' : '')));
+        body = node('p', 'pv-comment pv-text', text);
+        block.appendChild(body);
+        box.appendChild(block);
+        if (!overflows(box)) break;
+        n = cut(text, largest(text.length, fits));
+        if (!n && box.childNodes.length > 1) {
+          box.removeChild(block);
+          box = null;
+          continue;
+        }
+        if (!n) n = 1;
+        /* break between words when there is one near the end; Thai has few */
+        space = Math.max(text.lastIndexOf(' ', n), text.lastIndexOf('\n', n));
+        if (space > n - 60 && space > 0) n = space;
+        body.textContent = text.slice(0, n);
+        text = text.slice(n).replace(/^[ \n]/, '');
+        more = true;
+        box = null;
+      }
+    }
+  }
+
+  function footers(r) {
+    var feet = el('pv-pages').querySelectorAll('.pv-foot');
+    var hash = String(r.content_hash || '').slice(0, 12);
+    var i;
+    for (i = 0; i < feet.length; i++) {
+      feet[i].textContent = r.display_no + ' · Rev ' + (r.rev || 0) + ' · Page ' + (i + 1) + '/' + feet.length +
+        (hash ? ' · ' + hash : '');
+    }
+  }
+
+  /* ---------- pictures ---------- */
+  function paint() {
+    var j = job;
+    var done;
+    var busy;
+    if (!j) return;
+    busy = j.active > 0 || j.queue.length > 0 || !j.qrDone;
+    done = !busy && !j.failed.length;
+    el('pv-print').hidden = !done;
+    el('pv-retry').hidden = busy || !j.failed.length;
+    el('pv-status').className = !busy && j.failed.length ? 'err' : '';
+    el('pv-status').textContent = done
+      ? 'Ready. Print on A4 at 100% (actual size).'
+      : (busy
+        ? 'Loading photos ' + j.loaded + ' of ' + j.total + '…'
+        : 'Some pictures could not be loaded (' + j.loaded + ' of ' + j.total + ' photos). Tap Retry.');
+  }
+
+  function finish(j, task, ok) {
+    if (job !== j) return;
+    j.active--;
+    if (!ok) j.failed.push(task);
+    else if (task.photo) j.loaded++;
+    pump();
+  }
+
+  /* "loaded" means the browser has the picture, not only the answer */
+  function show(j, task, img, src) {
+    img.onload = function () { img.onload = img.onerror = null; finish(j, task, true); };
+    img.onerror = function () { img.onload = img.onerror = null; finish(j, task, false); };
+    img.src = src;
+  }
+
+  function loadPhoto(j, task) {
+    rpc('photoGet', { photo_id: task.photo }, function (res) {
+      var img;
+      if (job !== j) return;
+      img = el('pv-pages').querySelector('img[data-photo="' + task.photo + '"]');
+      if (!res.ok || !res.data || !res.data.b64 || !img) finish(j, task, false);
+      else show(j, task, img, 'data:image/jpeg;base64,' + res.data.b64);
+    }, { timeoutMs: PHOTO_MS, silent: true });
+  }
+
+  function loadSignatures(j, task) {
+    rpc('signatureImages', { report_id: j.id }, function (res) {
+      var imgs;
+      var left;
+      var good = true;
+      var i;
+      if (job !== j) return;
+      imgs = el('pv-pages').querySelectorAll('img[data-sig]');
+      left = imgs.length;
+
+      function one(ok) {
+        if (!ok) good = false;
+        if (--left === 0) finish(j, task, good);
+      }
+
+      function load(img, b64) {
+        img.onload = function () { img.onload = img.onerror = null; one(true); };
+        img.onerror = function () { img.onload = img.onerror = null; one(false); };
+        img.src = 'data:image/png;base64,' + b64;
+      }
+
+      if (!res.ok || !res.data || !left) {
+        finish(j, task, !left);
+        return;
+      }
+      for (i = 0; i < imgs.length; i++) {
+        if (res.data[imgs[i].getAttribute('data-sig')]) load(imgs[i], res.data[imgs[i].getAttribute('data-sig')]);
+        else one(false);
+      }
+    }, { timeoutMs: PHOTO_MS, silent: true });
+  }
+
+  function pump() {
+    var j = job;
+    var task;
+    while (j && j.active < PARALLEL && j.queue.length) {
+      task = j.queue.shift();
+      j.active++;
+      if (task.photo) loadPhoto(j, task);
+      else loadSignatures(j, task);
+    }
+    paint();
+  }
+
+  function retry() {
+    if (!job) return;
+    job.queue = job.queue.concat(job.failed);
+    job.failed = [];
+    pump();
+  }
+
+  function qrImage(url) {
+    var q = window.qrcode(0, 'M');
+    var quiet = 4;
+    var cell = 6;
+    var canvas = document.createElement('canvas');
+    var ctx = canvas.getContext('2d');
+    var n;
+    var x;
+    var y;
+    var img;
+    q.addData(url);
+    q.make();
+    n = q.getModuleCount();
+    canvas.width = canvas.height = cell * (n + 2 * quiet);
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#000';
+    for (y = 0; y < n; y++) {
+      for (x = 0; x < n; x++) if (q.isDark(y, x)) ctx.fillRect((x + quiet) * cell, (y + quiet) * cell, cell, cell);
+    }
+    img = node('img');
+    img.alt = 'QR code';
+    img.src = canvas.toDataURL('image/png');
+    return img;
+  }
+
+  function loadQr(j, url) {
+    var box = el('pv-qr');
+    if (!url) {
+      j.qrDone = true;
+      return;
+    }
+    /* the link stands in until the picture is there, and stays when it fails */
+    box.appendChild(node('p', '', url));
+    Lib('qr', function (ok) {
+      if (job !== j) return;
+      try {
+        if (ok) {
+          box.insertBefore(qrImage(url), box.firstChild);
+          box.removeChild(box.lastChild);
+        }
+      } catch (e) {
+        if (window.console) console.log('qr failed: ' + e.message);
+      }
+      j.qrDone = true;
+      paint();
+    });
+  }
+
+  /* r = report from reportGet */
+  function open(r) {
+    var photos = r.photos || [];
+    var rest;
+    var i;
+    close();
+    scrollBack = window.pageYOffset || 0;
+    job = { id: r.report_id, queue: [], failed: [], active: 0, loaded: 0, total: photos.length, qrDone: false };
+    el('pv-mark').textContent = r.status === 'VOID' ? 'VOID' : 'DRAFT';
+    el('pv-mark').hidden = r.status === 'COMPLETED';
+    document.documentElement.classList.add('modal-open');
+    document.documentElement.classList.add('pv-open');
+    el('pv').hidden = false;
+    el('pv').scrollTop = 0;
+    rest = firstPage(r);
+    photoPages(photos);
+    textPages(rest);
+    footers(r);
+    if (el('pv-pages').querySelector('img[data-sig]')) job.queue.push({ photo: '' });
+    for (i = 0; i < photos.length; i++) job.queue.push({ photo: photos[i].photo_id });
+    loadQr(job, r.qr_url);
+    pump();
+  }
+
+  /* leaving frees every picture */
+  function close() {
+    var imgs;
+    var i;
+    if (!job) return;
+    job = null;
+    imgs = el('pv-pages').querySelectorAll('img');
+    for (i = 0; i < imgs.length; i++) {
+      imgs[i].onload = imgs[i].onerror = null;
+      imgs[i].removeAttribute('src');
+    }
+    el('pv-pages').innerHTML = '';
+    el('pv').hidden = true;
+    document.documentElement.classList.remove('modal-open');
+    document.documentElement.classList.remove('pv-open');
+    window.scrollTo(0, scrollBack);
+  }
+
+  window.addEventListener('load', function () {
+    el('rd-print').onclick = function () {
+      Banner.hide();
+      /* after a change made on this screen the report is read again for its new hash */
+      Detail.fresh(function (r) { if (App.current() === 'report') open(r); });
+    };
+    el('pv-print').onclick = function () {
+      window.focus();
+      window.print();
+    };
+    el('pv-retry').onclick = retry;
+    el('pv-close').onclick = close;
+  });
+
+  return { close: close };
+}());
+</script>

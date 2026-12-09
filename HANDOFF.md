@@ -1,12 +1,11 @@
 # HANDOFF.md — PhotoRpt pending work
 
-Items are removed once resolved (history lives in `docs/working-logs/`). Current logs: `docs/working-logs/2026-12-08-day4-build.md`, `2026-12-08-day4-backend.md`, and `2026-12-07-day3-device-gate.md` for the open phone tests. Live: @6, spec v0.7, plan v0.6.
+Items are removed once resolved (history lives in `docs/working-logs/`). Current logs: `docs/working-logs/2026-12-09-day5-build.md`, `2026-12-08-day4-build.md`, `2026-12-08-day4-backend.md`, and `2026-12-07-day3-device-gate.md` for the open phone tests. Live: @7, spec v0.7, plan v0.6.
 
 ## Needs Implementation — team
 
-Wed 9 build (contract `docs/contracts/day4-interface.md` REV 05) is done and **live @6** (8 Dec 09:50), qa PASS offline.
-- [ ] Client: a lost connection shows "Something went wrong on the server"; give it its own text. Do it together with the warning fix.
-- [ ] Thu 10: PDF + JOBS, report notices, retry trigger for `QUOTA_DEFERRED` / failed notices. The retry must skip event `edit_code`. The PDF must use live signatures only: voided_at blank AND rev = report rev (contract REV 05).
+Thu 10 build (contract `docs/contracts/day5-interface.md` REV 03) is done and **live @7** (9 Dec 10:17), qa PASS offline. Next for the team: Fri 11 (device matrix, Android first, fixes, quick guide, rich menu).
+- [ ] qa LOW: with the A4 file missing or not A4, every completion uses up 3 tries and tells people "PDF not ready" (ADMIN [Try again] fixes it).
 
 ## tp setup (NO GCP since v0.4)
 
@@ -20,9 +19,14 @@ Wed 9 build (contract `docs/contracts/day4-interface.md` REV 05) is done and **l
 - [ ] Deferred by tp 2026-12-07 (no second LINE account for now): live register → approve / reject → LINE + email, and live report create / edit / renumber as a VENDOR. Until then these are tested offline only. Must be done before the pilot; the Wed 9 three-party run needs 3 accounts.
 - [ ] Register → PENDING → Telegram admin notice; NEW/PENDING user calling a non-register RPC → `NotActive`
 
+### Day 5 device gate (log day5-build) — start here: `runSetup`
+
+- [ ] tp: `runSetup` shows no WARN about `PhotoRpt-A4` and creates the `sweep` trigger. The first sweep makes a PDF and sends "completed" for any report already COMPLETED.
+- [ ] `docs/qa/day5-device-checklist.md`. Live only: real PDF look (Thai text, photo shape), 24 photos under 2 min, QR scan from paper, LINE + email with the PDF attached, saving the PDF on PC and in LINE, print from the Apps Script page, the trigger running.
+
 ### Day 4 device gate (log day4-build)
 
-- [ ] tp: run `runSetup` once in the editor (new text formats), no HEADER MISMATCH. Do it before the first submit.
+- [ ] tp: run `runSetup` once in the editor, no HEADER MISMATCH. One run now (after @7) covers Day 4 and Day 5. No submit before it.
 - [ ] `docs/qa/day4-device-checklist.md`, iPhone in LINE: finger drawing, keyboard, location prompt, QR scan (the QR picture was never decoded by a test), Copy link, map tiles, LINE / email code. Parts A to E with one account need the placeholder rows (Needs Decision); part G needs 3 accounts.
 
 ### Day 3 device gate (log day3-device-gate) — start here next session
@@ -36,7 +40,9 @@ Wed 9 build (contract `docs/contracts/day4-interface.md` REV 05) is done and **l
 
 ## Needs Decision — tp
 
-- [ ] Day 4 phone test with one account: OK to add two placeholder users and two signer rows to the live sheet (marked deleted afterwards)? Otherwise it waits for 3 LINE accounts.
+- [ ] Day 4 + Day 5 phone tests with one account: OK to add two placeholder users and two signer rows to the live sheet (marked deleted afterwards)? Otherwise it waits for 3 LINE accounts.
+- [ ] Asked 9 Dec, no answer yet: add the warning "Don't close LINE until all photos are uploaded" now? (main suggests yes)
+- [ ] Day 5 defaults (log day5-build): ADMIN reopen / void tells the vendor; after COMPLETED it tells everyone who got the PDF.
 - [ ] Day 4 defaults (log day4-build): reject needs a signature; any vendor of the company may submit, only the creator asks for an edit code; ADMIN may reopen / void. Built this way unless tp changes them.
 - [ ] **Fix for lost waiting photos** (after the two tests): always-on warning "Don't close LINE until all photos are uploaded" (small; main suggests doing it first), and / or a capture page on our own web address (changes D2, risks Fri 11). Depends on how often vendors work with no signal.
 

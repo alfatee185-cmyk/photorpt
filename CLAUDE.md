@@ -61,13 +61,13 @@ extra_steps:          node --check on src/*.gs before commit
 
 _Overwritten in place at each `done`._
 
-- **Date:** 2026-12-08 (Tue 8), session 06
-- **Phase:** Spec **v0.7**, plan **v0.6**. Live = **@6**: Tue 8 build + Wed 9 build (submit, 3-party sign-off, revision, edit code, reopen / void, QR, map), qa PASS offline, not yet tried on a phone. Next: tp runs `runSetup`, then the Day 4 device checklist; then the Thu 10 build (PDF, notices, watchers). Device gate open: **photos waiting to upload are lost when LINE is fully closed** (HANDOFF: two tests, then tp decides the fix). tp = the only user, switched to VENDOR for testing; must go back to ADMIN. Before the pilot: Android test + more LINE accounts.
-- **Drive:** everything under `My Drive/5TP2C/PhotoRpt/` (Apps Script, Handoff folder, `_system/PhotoRpt-DB`, `reports`, `_rfi`). Script Property `ROOT_FOLDER_ID` points there; code uses IDs only, so moving the folder needs no change.
-- **Apps Script:** project "PhotoRpt" (tp's account, D17 pilot). One pinned deployment at **@6** ("Day 4 submit+sign+edit code+QR"). ID/URL only in `.env` (`PHOTORPT_DEPLOYMENT_ID`, `PHOTORPT_EXEC_URL`). `clasp logs` unavailable (use the editor's Executions page).
+- **Date:** 2026-12-09 (Wed 9), session 07
+- **Phase:** Spec **v0.7**, plan **v0.6**. Live = **@7**: Tue 8 build + Wed 9 build (submit, 3-party sign-off, revision, edit code, reopen / void, QR, map) + Thu 10 build (notices, watchers, PDF, print view). Wed 9 and Thu 10 builds: qa PASS offline, not yet tried on a phone. Next: tp runs `runSetup`, then the Day 4 and Day 5 device checklists. Device gate open: **photos waiting to upload are lost when LINE is fully closed** (HANDOFF: two tests, then tp decides the fix). tp = the only user, switched to VENDOR for testing; must go back to ADMIN. Before the pilot: Android test + more LINE accounts.
+- **Drive:** everything under `My Drive/5TP2C/PhotoRpt/` (Apps Script, Handoff folder, `_system/PhotoRpt-DB`, `_system/PhotoRpt-A4` = blank page for the PDF, `reports`, `_rfi`). Script Property `ROOT_FOLDER_ID` points there; code uses IDs only, so moving the folder needs no change.
+- **Apps Script:** project "PhotoRpt" (tp's account, D17 pilot). One pinned deployment at **@7** ("Day 5 notices+watchers+PDF+print"). ID/URL only in `.env` (`PHOTORPT_DEPLOYMENT_ID`, `PHOTORPT_EXEC_URL`). `clasp logs` unavailable (use the editor's Executions page).
 - **LINE:** provider `PhotoRpt`; OA `5tp.photo-rpt` (Messaging API, no webhook, Chat off); Login channel `PhotoRpt Login` Published, callback = EXEC_URL.
 - **DB:** 18 tabs. MASTER_LOC 38, MASTER_PKG 283. COMPANIES = Sinopec, PTT, WTL, `TestVendor`, `QA Vendor` (test). Telegram/Gemini props empty (Telegram notices → SKIPPED_NO_CONFIG).
 - **Camera:** the Apps Script page blocks `getUserMedia`; use `<input capture>` on phone/tablet only (D40). Works on iPhone in LINE.
-- **Code:** 29 files in `src/`.
-- **Tests:** `node tools/es5check.js`; `tests/verify_backend.js` (159), `verify_day2_backend.js` (366), `verify_day3_backend.js` (329), `verify_day4_backend.js` (505), `verify_client.py` (113), `verify_day2_client.py` (194), `verify_day3_client.py` (280), `verify_day4_client.py` (362); live: `verify_day1.py` (28).
-- **Contracts:** `docs/contracts/day1-interface.md` REV 04 + `day2-interface.md` REV 03 + `day3-interface.md` REV 02 + `day4-interface.md` REV 05.
+- **Code:** 34 files in `src/`.
+- **Tests:** `node tools/es5check.js`; `tests/verify_backend.js` (159), `verify_day2_backend.js` (366), `verify_day3_backend.js` (329), `verify_day4_backend.js` (505), `verify_day5_backend.js` (278), `verify_client.py` (114), `verify_day2_client.py` (197), `verify_day3_client.py` (283), `verify_day4_client.py` (365), `verify_day5_client.py` (291); live: `verify_day1.py` (28).
+- **Contracts:** `docs/contracts/day1-interface.md` REV 04 + `day2-interface.md` REV 03 + `day3-interface.md` REV 02 + `day4-interface.md` REV 05 + `day5-interface.md` REV 03.

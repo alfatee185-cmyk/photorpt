@@ -1,8 +1,8 @@
 <!--
   FILE    : App.html
   PROJECT : PhotoRpt — HtmlService client
-  REV     : 09
-  DATE    : 08/12/2026 14:00
+  REV     : 10
+  DATE    : 09/12/2026 10:00
   AUTHOR  : tp
   SUMMARY : App shell: BOOT object, error banner, Loading / Login / Register /
             Waiting / Not approved / Home views, pulls in Css + client partials.
@@ -19,6 +19,7 @@
   Rev 07 | 07/12/2026 11:45 | T20: include ClientDetail
   Rev 08 | 08/12/2026 09:00 | T25: include ClientSign; Home [To sign]
   Rev 09 | 08/12/2026 14:00 | T26: Home message for a scanned report
+  Rev 10 | 09/12/2026 10:00 | T32: include ClientPrint; Home [Watchers] for ADMIN
 -->
 <!DOCTYPE html>
 <html lang="en">
@@ -123,6 +124,7 @@
     <button type="button" id="home-new" class="btn btn-primary" hidden>New report</button>
     <button type="button" id="home-users" class="btn btn-primary" hidden>Users<span id="home-users-count" class="count" hidden></span></button>
     <button type="button" id="home-companies" class="btn btn-primary" hidden>Companies</button>
+    <button type="button" id="home-watchers" class="btn btn-primary" hidden>Watchers</button>
     <button type="button" id="home-tosign" class="btn btn-primary" hidden>To sign</button>
     <button type="button" id="home-reports" class="btn btn-primary">Reports</button>
     <button type="button" id="home-logout" class="btn btn-quiet">Log out</button>
@@ -142,6 +144,7 @@
 <?!= include_('ClientQueue') ?>
 <?!= include_('ClientDetail') ?>
 <?!= include_('ClientSign') ?>
+<?!= include_('ClientPrint') ?>
 <?!= include_('ClientCapture') ?>
 <?!= include_('ClientSpikes') ?>
 </body>

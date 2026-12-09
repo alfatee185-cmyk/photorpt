@@ -1,8 +1,8 @@
 <!--
   FILE    : ClientDetail.html
   PROJECT : PhotoRpt — HtmlService client
-  REV     : 04
-  DATE    : 08/12/2026 14:00
+  REV     : 05
+  DATE    : 09/12/2026 10:00
   AUTHOR  : tp
   SUMMARY : Report detail (moved from ClientReports) with photo grid, full-size
             view, caption / move / delete, RFI, signers and "Before submit".
@@ -16,6 +16,7 @@
                              report.can, also after submit with closed steps read-only
   Rev 04 | 08/12/2026 14:00 | T26: blocks for edit code, reopen / void, QR, map; photo
                              Previous / Next; edit controls from can.submit (REV 03 b)
+  Rev 05 | 09/12/2026 10:00 | T32: PDF block and [Print] markup; notifyFlush after reportSignersSet
 -->
 <section id="view-report" class="view" hidden>
   <button type="button" id="rd-back" class="btn btn-quiet">&larr; Reports</button>
@@ -27,8 +28,20 @@
   <button type="button" id="rd-retry" class="btn" hidden>Try again</button>
   <p id="rd-reject" class="notice" role="status" hidden></p>
   <p id="rd-todo" class="notice" role="status" hidden>Your signature is needed. Check the report, then tap Review and sign at the bottom.</p>
+  <div id="rd-pdf" class="card" hidden>
+    <h2>PDF</h2>
+    <p id="rd-pdf-state" role="status" hidden></p>
+    <button type="button" id="rd-pdf-get" class="btn btn-primary" hidden>Download PDF</button>
+    <a id="rd-pdf-save" class="btn btn-primary" hidden>Save file</a>
+    <p id="rd-pdf-hint" class="muted" hidden>If nothing is saved, use Email me the PDF.</p>
+    <button type="button" id="rd-pdf-mail" class="btn" hidden>Email me the PDF</button>
+    <button type="button" id="rd-pdf-retry" class="btn" hidden>Try again</button>
+    <button type="button" id="rd-pdf-check" class="btn" hidden>Check again</button>
+    <p id="rd-pdf-msg" class="success" role="status" hidden></p>
+  </div>
   <div id="rd-card-box" class="card" hidden><dl id="rd-card" class="kv"></dl></div>
   <button type="button" id="rd-qr" class="btn" hidden>Show QR</button>
+  <button type="button" id="rd-print" class="btn" hidden>Print</button>
   <button type="button" id="rd-edit" class="btn" hidden>Edit</button>
   <button type="button" id="rd-capture" class="btn btn-primary" hidden>Take photos</button>
 
@@ -948,6 +961,7 @@ var Detail = (function () {
     setSignBusy(true);
     rpc('reportSignersSet', data, function (res) {
       setSignBusy(false);
+      if (res.ok) flushNotices(id);
       if (id !== detailId || !report || !full) return;
       if (res.ok && res.data) {
         changed();

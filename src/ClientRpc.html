@@ -1,8 +1,8 @@
 <!--
   FILE    : ClientRpc.html
   PROJECT : PhotoRpt — HtmlService client
-  REV     : 04
-  DATE    : 07/12/2026 11:00
+  REV     : 05
+  DATE    : 09/12/2026 10:00
   AUTHOR  : tp
   SUMMARY : Token storage (localStorage with in-memory fallback), error banner,
             rpc() wrapper over google.script.run with 25 s timeout (per-call
@@ -12,6 +12,7 @@
   Rev 02 | 06/12/2026 12:00 | Invalid is a form error, no banner
   Rev 03 | 07/12/2026 08:10 | Conflict is shown by the screen, no banner; text for Forbidden/NotFound/Busy
   Rev 04 | 07/12/2026 11:00 | T19: optional 4th rpc argument {timeoutMs, silent}
+  Rev 05 | 09/12/2026 10:00 | T32: err Offline for a lost connection; flushNotices()
 -->
 <script>
 /* ---------- token storage ---------- */
@@ -68,7 +69,18 @@ var RPC_TIMEOUT_MS = 25000;
 /* Set by ClientApp: called with 'NoSession' | 'SessionExpired' | 'NotActive'. */
 var onAuthError = null;
 
+var OFFLINE_TEXT = 'No connection. Check your signal and try again.';
+
+/* the call never reached the server, or its answer never came back */
+function failCode_(e) {
+  var msg = String((e && e.message) || '');
+  if (navigator.onLine === false) return 'Offline';
+  return /NetworkError|Connection failure|Failed to fetch|Load failed|network connection|ERR_INTERNET|offline/i.test(msg)
+    ? 'Offline' : 'ServerError';
+}
+
 function errText_(err, fn) {
+  if (err === 'Offline') return OFFLINE_TEXT;
   if (err === 'Timeout') return 'The server did not answer in time. Check your connection and try again. (' + fn + ')';
   if (err === 'ServerError') return 'Something went wrong on the server. Try again. (' + fn + ')';
   if (err === 'Busy') return 'The server is busy. Try again. (' + fn + ')';
@@ -115,13 +127,18 @@ function rpc(fn, data, cb, opts) {
       .withSuccessHandler(finish)
       .withFailureHandler(function (e) {
         if (window.console) console.log('rpc ' + fn + ' failed: ' + (e && e.message));
-        finish({ ok: false, err: 'ServerError' });
+        finish({ ok: false, err: failCode_(e) });
       });
     if (fn === 'authStart') runner[fn](data);
     else runner[fn](sentToken, data || {});
   } catch (e) {
     if (window.console) console.log('rpc ' + fn + ' threw: ' + e.message);
-    finish({ ok: false, err: 'ServerError' });
+    finish({ ok: false, err: failCode_(e) });
   }
+}
+
+/* send the waiting report notices now; nobody waits, the server sweep covers a failure */
+function flushNotices(reportId) {
+  rpc('notifyFlush', { report_id: reportId }, null, { silent: true, timeoutMs: 300000 });
 }
 </script>

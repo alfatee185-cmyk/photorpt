@@ -1,8 +1,8 @@
 <!--
   FILE    : ClientSign.html
   PROJECT : PhotoRpt — HtmlService client
-  REV     : 02
-  DATE    : 08/12/2026 14:00
+  REV     : 03
+  DATE    : 09/12/2026 10:00
   AUTHOR  : tp
   SUMMARY : Signing on the report detail: signature modal with our own signature
             pad, [Submit and sign], [Review and sign], Signatures block with
@@ -14,6 +14,7 @@
   Rev 01 | 08/12/2026 09:00 | Initial creation (T25)
   Rev 02 | 08/12/2026 14:00 | T26: edit code, reopen / void, QR + landing, map; REV 03
                              hash_mismatch text and [Review and sign]
+  Rev 03 | 09/12/2026 10:00 | T32: PDF block and [Print] on render; notifyFlush after submit / sign / reopen / void; Offline texts
 -->
 <div id="sm" class="modal" role="dialog" aria-modal="true" aria-labelledby="sm-title" hidden>
   <div class="modal-box">
@@ -532,7 +533,8 @@ var Actions = (function () {
       } else {
         Ui.fieldError('ec', 'reason', res.err === 'Forbidden'
           ? 'Only the person who created the report can ask.'
-          : 'Not confirmed. A code may have been sent: tap I have a code, or try again later.');
+          : (res.err === 'Offline' ? OFFLINE_TEXT + ' ' : '') +
+            'Not confirmed. A code may have been sent: tap I have a code, or try again later.');
         paint();
       }
     });
@@ -561,7 +563,8 @@ var Actions = (function () {
         Ui.fieldError('ec', 'code', 'This code has expired or was cancelled. Request a new one.');
         checkThen(mine, 'This code has expired or was cancelled. Request a new one.');
       } else {
-        checkThen(mine, 'The code was not confirmed. Check the status; if it has not changed, try again.');
+        checkThen(mine, (res.err === 'Offline' ? OFFLINE_TEXT + ' ' : '') +
+          'The code was not confirmed. Check the status; if it has not changed, try again.');
       }
     });
     return false;
@@ -586,6 +589,7 @@ var Actions = (function () {
     }
     call(a.fn, { report_id: reportId, reason: reason }, function (res, mine) {
       if (res.ok && res.data) {
+        flushNotices(res.data.report_id);
         Detail.apply(res.data);
         top(p === 'void'
           ? 'Report voided.'
@@ -595,7 +599,8 @@ var Actions = (function () {
         Ui.fieldError('ad', 'reason', 'Enter a reason (max 500 characters).');
         paint();
       } else {
-        checkThen(mine, 'Not confirmed. Check the status; if it has not changed, try again.');
+        checkThen(mine, (res.err === 'Offline' ? OFFLINE_TEXT + ' ' : '') +
+          'Not confirmed. Check the status; if it has not changed, try again.');
       }
     });
     return false;
@@ -970,6 +975,8 @@ var Sign = (function () {
     shownReport = r;
     el('rd-qr').hidden = !(r && r.qr_url && r.status !== 'VOID');
     el('rd-actions').hidden = !(Actions.render(r) || can.sign);
+    el('rd-print').hidden = !r;
+    PdfBox.render(r);
     MapView.render(r ? r.photos : null);
     if (!r) {
       el('rd-sigs').hidden = true;
@@ -1141,6 +1148,7 @@ var Sign = (function () {
       close();
       Detail.apply(res.data);
       Detail.message(doneText(m, res.data));
+      flushNotices(m.report_id);
     } else if (res.err === 'Conflict') {
       m.dead = true;
       el('sm-save').disabled = true;
@@ -1170,7 +1178,9 @@ var Sign = (function () {
       m.unsure = true;
       showError(res.err === 'Busy'
         ? 'The server is busy. Your signature is still here. Tap Save to try again.'
-        : 'Not confirmed. Your signature is still here. Check your connection and tap Save to try again.', false);
+        : (res.err === 'Offline'
+          ? OFFLINE_TEXT + ' Your signature is still here.'
+          : 'Not confirmed. Your signature is still here. Check your connection and tap Save to try again.'), false);
     }
   }
 
@@ -1256,6 +1266,7 @@ var Sign = (function () {
   App.onLeave('report', function () {
     close();
     QrView.close();
+    PrintView.close();
   });
 
   window.addEventListener('load', function () {
@@ -1288,6 +1299,8 @@ var Sign = (function () {
     });
   });
 
-  return { render: render, reset: reset, reloaded: reloaded, home: home, landing: landing };
+  return {
+    render: render, reset: reset, reloaded: reloaded, home: home, landing: landing, decisionText: decisionText
+  };
 }());
 </script>

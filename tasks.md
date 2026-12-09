@@ -75,8 +75,8 @@ Contract: `docs/contracts/day5-interface.md`. Spec v0.7, plan v0.6.
 | ID | Owner | Task | Files | Status |
 |---|---|---|---|---|
 | T29 | main | Day 5 contract; blank A4 Slides file `PhotoRpt-A4` in `_system/` | docs/contracts/day5-interface.md, tasks.md | [x] |
-| T30 | back | Outbox, notices, watchers, sweep trigger | src/*.gs | [x] qa PASS (offline) |
-| T31 | back | PDF build, JOBS, QR on the server | src/*.gs | [x] qa PASS (offline) |
-| T32 | front | PDF buttons, print view, Watchers screen, "no connection" text | src/*.html | [ ] |
-| T33 | qa | Tests from the contract; Day 5 device checklist; review T30–T32 | tests/*, docs/qa/* | [ ] |
-| T34 | main | Push, pinned deploy, ping; tp runs `runSetup`; live PDF check | — | [ ] |
+| T30 | back | Outbox, notices, watchers, sweep trigger | src/*.gs | [x] qa PASS (offline), live @7 |
+| T31 | back | PDF build, JOBS, QR on the server | src/*.gs | [x] qa PASS (offline), live @7 |
+| T32 | front | PDF buttons, print view, Watchers screen, "no connection" text | src/*.html | [x] qa PASS (offline), live @7 |
+| T33 | qa | Tests from the contract; Day 5 device checklist; review T30–T32 | tests/*, docs/qa/* | [x] 278 backend + 291 client; PASS T30, T31, T32 |
+| T34 | main | Push, pinned deploy, ping; tp runs `runSetup`; live PDF check | — | [~] deployed @7, ping + 28 live checks OK; runSetup + device gate open |

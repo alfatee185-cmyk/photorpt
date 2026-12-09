@@ -1,8 +1,8 @@
 <!--
   FILE    : ClientApp.html
   PROJECT : PhotoRpt — HtmlService client
-  REV     : 08
-  DATE    : 08/12/2026 14:00
+  REV     : 09
+  DATE    : 09/12/2026 10:00
   AUTHOR  : tp
   SUMMARY : Boot sequence, view switching, Login / Register / Waiting / Not approved / Home.
             Ui = small DOM and form helpers shared by the other client partials.
@@ -15,6 +15,7 @@
   Rev 06 | 07/12/2026 11:45 | T20: Home badge opens ClientDetail
   Rev 07 | 08/12/2026 09:00 | T25: Home [To sign (n)] for signers
   Rev 08 | 08/12/2026 14:00 | T26: QR landing once the user is ACTIVE
+  Rev 09 | 09/12/2026 10:00 | T32: Home [Watchers] for ADMIN
 -->
 <script>
 var Ui = (function () {
@@ -214,6 +215,7 @@ var App = (function () {
     el('home-new').hidden = u.role !== 'VENDOR';
     el('home-users').hidden = u.role !== 'ADMIN';
     el('home-companies').hidden = u.role !== 'ADMIN';
+    el('home-watchers').hidden = u.role !== 'ADMIN';
     el('home-reports').textContent = u.role === 'VENDOR' ? 'My reports' : 'Reports';
     el('home-msg').hidden = true;
     show('home');
@@ -483,6 +485,7 @@ var App = (function () {
       Detail.open(list[list[i].state === 'failed' ? i : 0].report_id);
     };
     el('home-companies').onclick = function () { Banner.hide(); Admin.openCompanies(); };
+    el('home-watchers').onclick = function () { Banner.hide(); Admin.openWatchers(); };
     onClickAll('.open-s1', function () { Spikes.openS1(); });
     onClickAll('.open-s7', function () { Spikes.openS7(); });
     document.addEventListener('visibilitychange', checkLinkAge);

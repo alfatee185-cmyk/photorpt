@@ -1,8 +1,8 @@
 <!--
   FILE    : ClientReports.html
   PROJECT : PhotoRpt — HtmlService client
-  REV     : 05
-  DATE    : 08/12/2026 09:00
+  REV     : 06
+  DATE    : 09/12/2026 10:00
   AUTHOR  : tp
   SUMMARY : Reports list and New / Edit report form. Detail is in ClientDetail.
             Contract day2-interface REV 01.
@@ -12,6 +12,7 @@
   Rev 03 | 07/12/2026 11:00 | T19: [Take photos] and waiting badge on Detail
   Rev 04 | 07/12/2026 11:45 | T20: Detail moved to ClientDetail
   Rev 05 | 08/12/2026 09:00 | T25: status in words (Revision n); "To sign" list mode
+  Rev 06 | 09/12/2026 10:00 | T32: Offline keeps the unconfirmed save, like Timeout / ServerError
 -->
 <section id="view-reports" class="view wide" hidden>
   <button type="button" id="rl-back" class="btn btn-quiet">&larr; Home</button>
@@ -449,8 +450,8 @@ var Reports = (function () {
       } else if (res.err === 'Invalid') {
         d.sent = null;
         invalid(res);
-      } else if (res.err === 'Timeout' || res.err === 'ServerError') {
-        note('The last save was not confirmed. Tap Save to try again.');
+      } else if (res.err === 'Timeout' || res.err === 'ServerError' || res.err === 'Offline') {
+        note((res.err === 'Offline' ? OFFLINE_TEXT + ' ' : '') + 'The last save was not confirmed. Tap Save to try again.');
       } else {
         d.sent = null;
       }
