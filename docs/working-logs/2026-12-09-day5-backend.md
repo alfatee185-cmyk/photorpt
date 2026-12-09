@@ -38,7 +38,7 @@ Contract day5 REV 03. Spec v0.7 §10–11.
 
 - **Context:** qa found two small points in `Pdf.gs` after the T30 + T31 commit.
 - **Decision:** the Telegram alert for a failed PDF goes out only while the report is still COMPLETED without one (checked under the lock, sent outside it). Building and sending share 150 s, so a sweep run stays under the 6 min limit; the sweep sends what is left.
-- **Implementation:** `src/Pdf.gs` 03. Commit: `git:pending`
+- **Implementation:** `src/Pdf.gs` 03. Commit: `git:3cd441a`
 - **Result:** qa PASS offline: es5check OK, `node --check` OK, day4 505/0, day5 278/0. Not deployed.
 
 ## Result
