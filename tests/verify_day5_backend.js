@@ -1171,7 +1171,7 @@ section('races: reopen + new completion during a build; lost result writes', fun
   w2.onOpen = function () { w2.onOpen = null; must(reasonCall(w2, 'reportReopen', r2)); throw new Error('Service error: Slides'); };
   w2.pdf('pdfBuild', r2);
   check('3rd try fails while reopened: no "completed" notice for the dead completion', !w2.nlog(r2).some(function (x) { return /completed|pdf_ready/.test(x.event); }) && !w2.tmpFiles().length, J(w2.nlog(r2).map(function (x) { return x.event; })));
-  note('... and no "PDF could not be made" Telegram for a reopened report', !w2.tg.some(function (t) { return /PDF/.test(t); }), J(w2.tg));
+  check('... and no "PDF could not be made" Telegram for a reopened report', !w2.tg.some(function (t) { return /PDF/.test(t); }), J(w2.tg));
 
   var w3 = breakable(world5()), r3 = fresh(w3);
   must(submit5(w3, r3));
@@ -1193,6 +1193,17 @@ section('races: reopen + new completion during a build; lost result writes', fun
   var want = qrOf(w4_.g.qrUrl_(w4_.rowR(r4)));
   check('QR on the page = library output for this report qr_url, level M (picture not decoded)', bytesB64(gif.bytes) === want.b64);
   check('QR quiet zone: picture is (modules + 8) x 8 px', gif.iw === (want.n + 8) * 8 && gif.ih === gif.iw, J([gif.iw, want.n]));
+});
+
+section('time budget: a slow build sends nothing itself', function () {
+  var w = world5(), rep = done(w);
+  w.onOpen = function () { w.onOpen = null; w.tick(160000); };
+  var n = w.line.length + w.mail.length;
+  must(w.pdf('pdfBuild', rep));
+  var mine = function () { return w.nlog(rep).filter(function (x) { return x.event === 'completed'; }); };
+  check('build over 150 s: PDF stored, "completed" rows left PENDING, nothing sent in this run', !!String(w.rowR(rep).pdf_file_id) && mine().length > 0 && mine().every(function (x) { return x.status === 'PENDING' || x.status === 'SKIPPED_NOT_FRIEND'; }) && w.line.length + w.mail.length === n, J([mine().map(function (x) { return x.status; }), w.line.length + w.mail.length - n]));
+  w.sweepLater();
+  check('... the next sweep sends them', mine().every(function (x) { return x.status !== 'PENDING' && x.status !== 'SENDING'; }) && w.line.length + w.mail.length > n, J(mine().map(function (x) { return x.status; })));
 });
 
 section('privacy and locks', function () {

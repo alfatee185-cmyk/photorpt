@@ -1,8 +1,8 @@
 // ═══════════════════════════════════════════════════════
 // FILE    : Pdf.gs
 // PROJECT : PhotoRpt — GAS Backend
-// REV     : 02
-// DATE    : 09/12/2026 11:00
+// REV     : 03
+// DATE    : 09/12/2026 13:00
 // AUTHOR  : tp
 // SUMMARY : The archived A4 PDF (docs/contracts/day5-interface): JOBS rows,
 //           pdfBuild / pdfStatus / pdfGet / pdfEmail, the sweep's part, and
@@ -13,6 +13,8 @@
 // REVISION HISTORY:
 // Rev 01 | 09/12/2026 10:00 | T31: initial creation
 // Rev 02 | 09/12/2026 11:00 | Contract REV 03: dead runs handled like build errors, admin_alert
+// Rev 03 | 09/12/2026 13:00 | qa: no Telegram when the report moved on; the notices after a
+//        |                  | build only use what is left of the run's time
 // ═══════════════════════════════════════════════════════
 
 var PDF_MAX_TRIES = 3;
@@ -20,6 +22,7 @@ var PDF_STALE_MS = 600000;       /* a RUNNING job older than this has died */
 var PDF_SWEEP_AGE_MS = 300000;   /* leave a new job to the phone for 5 minutes */
 var PDF_TMP_PREFIX = 'tmp_pdf_';
 var PDF_TMP_AGE_MS = 3600000;
+var PDF_RUN_MS = 150000;         /* build + sending; the sweep has used up to 90 s before it (limit 6 min) */
 
 var PDF_INSET = 7.2;             /* fixed padding inside a Slides text box */
 var PDF_EDGE = 41.5;             /* where content starts: text boxes then stay inside the 34 pt margin */
@@ -153,15 +156,17 @@ function jobById_(jobId) {
 
 /** The PDF will not be made: tell the admins, and everyone else that the report is completed. */
 function pdfGivenUp_(r) {
-  adminTelegram_('pdf_failed', 'PhotoRpt: the PDF of report ' + unq_(r.report_no) + ' could not be made.');
+  var stillMissing = false;
   quietly_('pdfGivenUp_', function () {
     withLock_(function () {
       var y = reportRow_(r.report_id);
       if (!y || String(y.r.status) !== 'COMPLETED' || unq_(y.r.pdf_file_id)) return;
+      stillMissing = true;
       noticePdfFailed_(y.r);
       noticeCompleted_(y.r, false);
     });
   });
+  if (stillMissing) adminTelegram_('pdf_failed', 'PhotoRpt: the PDF of report ' + unq_(r.report_no) + ' could not be made.');
 }
 
 /** After a failed build. */
@@ -236,11 +241,12 @@ function buildPdf_(claim) {
 
 /** Claim, build, send the notices. Returns true when something was done. */
 function runPdf_(reportId) {
-  var claim = claimPdf_(reportId);
+  var start = Date.now(), claim = claimPdf_(reportId);
   if (!claim) return false;
   if (claim.failed) pdfGivenUp_(claim.failed);
   else buildPdf_(claim);
-  quietly_('runPdf_ notices', function () { flushNotices_(reportId); });
+  var left = PDF_RUN_MS - (Date.now() - start);          /* what is not sent now, the sweep sends */
+  if (left > 0) quietly_('runPdf_ notices', function () { flushNotices_(reportId, left); });
   return true;
 }
 
