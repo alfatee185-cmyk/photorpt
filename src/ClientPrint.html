@@ -1,8 +1,8 @@
 <!--
   FILE    : ClientPrint.html
   PROJECT : PhotoRpt — HtmlService client
-  REV     : 01
-  DATE    : 09/12/2026 10:00
+  REV     : 02
+  DATE    : 09/12/2026 15:00
   AUTHOR  : tp
   SUMMARY : PdfBox = the PDF block on the report detail (build, wait, download,
             email). PrintView = the A4 print view of a report, same page order as
@@ -10,10 +10,12 @@
             markup is in ClientDetail; QR library loader is Lib in ClientSign.
   REVISION HISTORY:
   Rev 01 | 09/12/2026 10:00 | Initial creation (T32)
+  Rev 02 | 09/12/2026 15:00 | T35: no upload bar in the print view
 -->
 <style>
   @page { size: A4; margin: 12mm; }
   #pv { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 20; overflow: auto; background: #6f7a85; }
+  html.pv-open .ub { display: none; }
   .pv-bar { position: -webkit-sticky; position: sticky; top: 0; left: 0; z-index: 2; background: #f3f5f7; padding: 10px 16px 0; border-bottom: 1px solid #b6c0c9; }
   .pv-bar p { margin: 0 0 8px; }
   .pv-bar .btn-row { max-width: 528px; }

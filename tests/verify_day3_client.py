@@ -386,6 +386,11 @@ class Ui:
               var r = d.transaction('queue').objectStore('queue').getAll(); r.onsuccess = () => { done(r.result); d.close(); }; };
             q.onerror = () => done(null); })""")
 
+    def bar(self):
+        """Text of the upload bar (Day 5 REV 04), '' when hidden."""
+        b = self.pg.locator("#ub")
+        return " ".join(b.inner_text().split()) if b.count() and b.is_visible() else ""
+
     def fits(self):
         return self.pg.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
 
@@ -599,9 +604,9 @@ def s_offline(br):
           len(stored) == 6 and all(x.get("user_id") == "me" and x.get("report_id") == R1 and isinstance(x.get("b64"), str) and isinstance(x.get("thumb_b64"), str) and "photo_id" in x for x in stored),
           [sorted(x.keys()) for x in stored[:1]])
     ui.click(r"←|^Back", 600)
-    check("offline detail / home shows '6 photos waiting'", ui.has("6 photos waiting"), ui.text()[:300])
+    check("offline detail / home: upload bar counts 6", re.search(r"of 6\b", ui.bar()), ui.bar())
     ui.home()
-    check("Home badge '6 photos waiting'", ui.has("6 photos waiting"), ui.text()[:300])
+    check("Home: upload bar counts 6", re.search(r"of 6\b", ui.bar()), ui.bar())
     ui.pg.evaluate("setNet(true)")
     check("back online: all arrive without any tap", ui.until("SRV().uploads.length === 9", 90000, 1000), ui.pg.evaluate("SRV().uploads.length"))
     ui.capture_view()
@@ -615,7 +620,7 @@ def s_offline(br):
     overlap = ui.pg.evaluate("""() => { var u = CALLS.filter(c => c.fn === 'photoUpload' && c.result === 'ok'), bad = 0;
         for (var i = 1; i < u.length; i++) if (u[i].t - u[i - 1].t < 25) bad++; return bad; }""")
     check("one upload at a time", overlap == 0, overlap)
-    check("queue empty at the end, badge gone, '12 of 24'", ui.idb() == [] and not ui.has("waiting") and ui.until("document.body.innerText.indexOf('12 of 24') !== -1", 2000), ui.text()[:300])
+    check("queue empty at the end, badge gone, '12 of 24'", ui.idb() == [] and "Don't close" not in ui.bar() and ui.until("document.body.innerText.indexOf('12 of 24') !== -1", 2000), ui.text()[:300])
     ui.done("12 with network off for half")
 
     # the last upload while the capture view is open: the count must not drop
@@ -695,10 +700,10 @@ def s_reload(br):
     ui.pg.evaluate("localStorage.setItem('qaNet', 'on')")
     ui.cfg(upErr="ServerError")               # close and reopen; the server still cannot take photos
     check("reopen: items are still in IndexedDB", len(ui.idb()) == 3, len(ui.idb() or []))
-    check("... Home says '3 photos waiting'", ui.has("3 photos waiting"), ui.text()[:300])
+    check("... Home: upload bar counts 3", re.search(r"of 3\b", ui.bar()), ui.bar())
     ui.cfg()
     check("reopen with network: uploaded in order, once each", ui.until("SRV().uploads.length === 3 && Queue.items('').length === 0", 30000) and ui.server_captions() == ["one", "two", "three"], ui.server_captions())
-    check("... IndexedDB empty, badge gone", ui.idb() == [] and not ui.has("photos waiting"))
+    check("... IndexedDB empty, no 'do not close' line left", ui.idb() == [] and "Don't close" not in ui.bar(), ui.bar())
     ui.done("reload")
 
 
@@ -710,12 +715,12 @@ def s_noidb(br):
         ui.pg.evaluate("setNet(false)")
         ui.shoot(p, "kept in memory")
         ui.shoot(p, "also this")
-        check(label + ": 'Keep this page open until all photos are uploaded.'", ui.has("Keep this page open until all photos are uploaded."), ui.text()[:300])
+        check(label + ": the bar says not to close the page", "Don't close this page until all photos are uploaded." in ui.bar(), ui.bar())
         check(label + ": count includes them", ui.has("2 of 24"), ui.text()[:300])
         ui.pg.evaluate("setNet(true)")
         check(label + ": still uploaded, in order", ui.until("SRV().uploads.length === 2", 30000) and ui.server_captions() == ["kept in memory", "also this"], ui.server_captions())
         ui.run(600)
-        check(label + ": warning gone once all are up", not ui.has("Keep this page open"))
+        check(label + ": warning gone once all are up", "Don't close" not in ui.bar(), ui.bar())
         ui.errs = [e for e in ui.errs if "QuotaExceeded" not in e]
         ui.done(label)
 
@@ -753,7 +758,7 @@ def s_failed(br):
         ui.tap_near("bad one", r"^Remove$")
         check("[Remove] once: still there (asks for a second tap)", len(ui.idb()) == 1)
         ui.click(r"Remove|Confirm|again to", 900, last=True)
-        check("second tap removes it", ui.idb() == [] and ui.pg.evaluate("Queue.items('').length") == 0 and not ui.has("bad one") and not ui.has("photos waiting") and not ui.has("photo waiting"), ui.text()[-400:])
+        check("second tap removes it", ui.idb() == [] and ui.pg.evaluate("Queue.items('').length") == 0 and not ui.has("bad one") and "attention" not in ui.bar() and "Don't close" not in ui.bar(), (ui.bar(), ui.text()[-400:]))
         ui.done("failed items")
     # an upload the server reports as already deleted just leaves the queue
     ui = Ui(br)
@@ -800,9 +805,9 @@ def s_otheruser(br):
     ui.pg.clock.run_for(130000)
     ui.run(300)
     check("another user: nothing of mine is uploaded", not ui.calls("photoUpload"), len(ui.calls("photoUpload")))
-    check("another user: no badge on Home", not ui.has("waiting"), ui.text()[:300])
+    check("another user: no upload bar on Home", ui.bar() == "", ui.bar())
     ui.open(T1)
-    check("another user: my queued photos are not shown on the report", not ui.has("mine A") and not ui.has("photos waiting"), ui.text()[-400:])
+    check("another user: my queued photos are not shown on the report", not ui.has("mine A") and ui.bar() == "", (ui.bar(), ui.text()[-400:]))
     check("another user: the items are kept", len(ui.idb()) == 2)
     ui.cfg()
     check("the owner logs in again: uploaded", ui.until("SRV().uploads.length === 2", 30000) and ui.server_captions() == ["mine A", "mine B"], ui.server_captions())
@@ -891,7 +896,7 @@ def s_detail(br):
     body = ui.text()
     check("queued photos follow the stored ones with Uploading / Waiting",
           body.find("Third bend") < body.find("queued first") < body.find("queued second") and "Uploading" in body and "Waiting" in body, body[-700:])
-    check("badge '2 photos waiting' on detail", "2 photos waiting" in body, body[:500])
+    check("upload bar on detail counts 2", re.search(r"of 2\b", ui.bar()), ui.bar())
     moves = ui.btn(r"Move up|↑|^Up$|Move down|↓|^Down$")
     check("reorder is off while this report has queued photos", all(not moves.nth(i).is_enabled() for i in range(moves.count())), moves.count())
     check("'Before submit' says photos are still uploading", ui.has("Before submit"))

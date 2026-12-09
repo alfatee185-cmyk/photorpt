@@ -105,7 +105,11 @@ d3.INIT = d3.INIT.replace(MARK, EXTRA + MARK, 1)
 SILENT_LINE = "        if (SILENT[n]) { call.result = 'silent'; return; }\n"
 assert SILENT_LINE in d3.INIT
 d3.INIT = d3.INIT.replace(SILENT_LINE, SILENT_LINE +
-                          "        if (window.NETFAIL && NETFAIL[n]) { var why = NETFAIL[n]; delete NETFAIL[n]; call.result = 'netfail'; setTimeout(function () { fail(new Error(why)); }, 30); return; }\n", 1)
+                          "        if (window.NETFAIL && NETFAIL[n]) { var why = NETFAIL[n]; delete NETFAIL[n]; call.result = 'netfail'; setTimeout(function () { fail(new Error(why)); }, 30); return; }\n"
+                          "        if (window.GATE && n === 'photoUpload') { call.result = 'held'; GATE.push(function (err) {\n"
+                          "          if (err === 'net') { fail(new Error('NetworkError: Connection failure due to HTTP 0')); return; }\n"
+                          "          var r; try { r = err ? { ok: false, err: err, detail: 'photo' } : { ok: true, data: H[n](data || {}) }; } catch (e) { r = { ok: false, err: 'ServerError' }; }\n"
+                          "          call.result = r.ok ? 'ok' : r.err; ok(JSON.parse(JSON.stringify(r))); }); return; }\n", 1)
 
 
 class Ui(d4.Ui):
@@ -691,8 +695,185 @@ def s_print_qr(br):
     ui.done_("print qr")
 
 
+# ---------------------------------------------------------------- REV 04 / 05: upload bar (T35)
+
+WARN_PAGE = "Don't close this page until all photos are uploaded."
+WARN_LINE = "Don't close LINE until all photos are uploaded."
+LINE_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Safari Line/13.1.0"
+# the bar = the fixed element that holds one of its texts
+BAR_JS = r"""() => { var re = /Don't close|All photos uploaded|need(s)? attention/, all = document.body.getElementsByTagName('*'), i, e;
+  for (i = 0; i < all.length; i++) { e = all[i];
+    if (e.tagName === 'SCRIPT' || e.tagName === 'STYLE') continue;
+    if (getComputedStyle(e).position === 'fixed' && e.getClientRects().length && re.test(e.innerText || '')) return e; }
+  return null; }"""
+COVER_JS = r"""() => { var bar = (""" + BAR_JS + r""")(); if (!bar) return ['no bar'];
+  function hits() { var b = bar.getBoundingClientRect(), out = [];
+    Array.prototype.forEach.call(document.querySelectorAll('button, a.btn, input, select, textarea'), function (c) {
+      if (bar.contains(c) || !c.getClientRects().length) return;
+      var r = c.getBoundingClientRect();
+      if (r.bottom > 0 && r.top < innerHeight && r.left < b.right && r.right > b.left && r.top < b.bottom - 1 && r.bottom > b.top + 1) out.push((c.innerText || c.id || c.tagName).trim()); });
+    return out; }
+  var views = Array.prototype.filter.call(document.querySelectorAll('.view'), function (v) { return !v.hidden; });
+  var modals = Array.prototype.filter.call(document.querySelectorAll('.modal'), function (m) { return m.getClientRects().length; });
+  var scrollers = [document.scrollingElement].concat(views, modals);
+  var atTop, atEnd;
+  scrollers.forEach(function (s) { s.scrollTop = 0; });
+  var b = bar.getBoundingClientRect(); atTop = b.top < innerHeight / 2 ? hits() : [];
+  scrollers.forEach(function (s) { s.scrollTop = s.scrollHeight; });
+  atEnd = b.top >= innerHeight / 2 ? hits() : [];
+  scrollers.forEach(function (s) { s.scrollTop = 0; });
+  return atTop.concat(atEnd); }"""
+
+
+def bar_text(ui):
+    return ui.pg.evaluate("() => { var b = (" + BAR_JS + ")(); return b ? b.innerText.replace(/\\s+/g, ' ').trim() : ''; }")
+
+
+def queued(br, captions, ua=None, on=None, **cfg):
+    ui = Ui(br, **cfg)
+    if ua:
+        ui.pg.add_init_script("Object.defineProperty(navigator, 'userAgent', { get: function () { return '%s'; } })" % ua)
+        ui.cfg(**cfg)
+    ui.capture_view(on or T2)
+    ui.pg.evaluate("window.GATE = []")
+    pic = d3.picture("bar.jpg", (800, 600))
+    for c in captions:
+        ui.shoot(pic, c)
+    ui.run(600)
+    return ui
+
+
+def release(ui, err=None, ms=900):
+    ui.until("GATE.length > 0", 90000, 1000)
+    ui.pg.evaluate("e => GATE.shift()(e)", err)
+    ui.run(ms)
+
+
+def s_upload_bar(br):
+    ui = Ui(br)
+    check("nothing queued: no bar", bar_text(ui) == "", bar_text(ui))
+    ui.done_("bar none")
+
+    ui = queued(br, ["b one", "b two", "b three"])
+    t = bar_text(ui)
+    check("3 queued: 'Uploading photos: 0 of 3'", "Uploading photos: 0 of 3" in t, t)
+    check("outside LINE: the 'this page' warning", WARN_PAGE in t and "LINE" not in t, t)
+    has_bar = ui.pg.evaluate("() => { var b = (" + BAR_JS + ")(); return !!b && !!b.querySelector('progress, [role=progressbar]'); }")
+    check("there is a progress bar element", has_bar)
+    check("capture view at 320: no control under the bar, no sideways scroll", ui.pg.evaluate(COVER_JS) == [] and ui.fits(), ui.pg.evaluate(COVER_JS))
+    ui.pg.screenshot(path=d3.OUT + "/d5_bar_capture.png")
+    release(ui)
+    check("one done: '1 of 3'", "1 of 3" in bar_text(ui), bar_text(ui))
+    ui.click(r"←|^Back", 900)
+    check("report view keeps the bar", "1 of 3" in bar_text(ui), (ui.view(), bar_text(ui)))
+    check("report view at 320: no control under the bar", ui.pg.evaluate(COVER_JS) == [], ui.pg.evaluate(COVER_JS))
+    ui.home()
+    ui.click(r"←|^Back|^Home", 600) if ui.btn(r"←|^Back|^Home").count() else None
+    check("home keeps the bar", "1 of 3" in bar_text(ui), (ui.view(), bar_text(ui)))
+    release(ui)
+    release(ui, ms=500)
+    t = bar_text(ui)
+    check("all done: 'All photos uploaded. You can close this page.'", "All photos uploaded. You can close this page." in t, t)
+    ui.wait(3)
+    check("... still there after 3.5 s", "All photos uploaded" in bar_text(ui), bar_text(ui))
+    ui.wait(3)
+    check("... gone after 5 s", bar_text(ui) == "", bar_text(ui))
+    ui.capture_view(T2)
+    ui.shoot(d3.picture("bar.jpg", (800, 600)), "b four")
+    ui.run(600)
+    check("a new queue starts again at '0 of 1'", "0 of 1" in bar_text(ui), bar_text(ui))
+    release(ui)
+    ui.done_("bar progress")
+
+    ui = queued(br, ["l one"], ua=LINE_UA)
+    check("in LINE: 'Don't close LINE ...'", WARN_LINE in bar_text(ui), bar_text(ui))
+    release(ui, ms=500)
+    check("in LINE: 'You can close LINE.'", "All photos uploaded. You can close LINE." in bar_text(ui), bar_text(ui))
+    ui.done_("bar LINE")
+
+    for err, label in (("net", "offline"), ("Busy", "Busy"), ("ServerError", "ServerError")):
+        ui = queued(br, ["w one", "w two"])
+        release(ui, ms=500)
+        release(ui, err, ms=500)
+        t = bar_text(ui)
+        if err == "net":
+            check("offline wait: 'No connection. 1 of 2 uploaded, the rest will continue by itself.'", "No connection. 1 of 2 uploaded, the rest will continue by itself." in t, t)
+        else:
+            check("%s wait: 'Waiting to try again. 1 of 2 uploaded.', not 'No connection'" % label, "Waiting to try again. 1 of 2 uploaded." in t and "No connection" not in t, t)
+        check("%s wait: the warning line stays" % label, WARN_PAGE in t, t)
+        release(ui, ms=500)
+        check("%s: the retry arrives, count goes forward to the end" % label, "All photos uploaded" in bar_text(ui), bar_text(ui))
+        ui.done_("bar wait " + label)
+
+    ui = queued(br, ["f bad", "f good"])
+    release(ui, "Invalid", ms=700)
+    t = bar_text(ui)
+    check("one failed for good, one moving: progress (of 2) and 'need attention'", re.search(r"of 2\b", t) and re.search(r"1 photos? needs? attention", t) and ui.vis(r"^Open$"), t)
+    release(ui, ms=900)
+    ui.wait(7)
+    t = bar_text(ui)
+    check("only the failed one left: 'attention' stays, never 'All photos uploaded'", re.search(r"1 photos? needs? attention", t) and "All photos uploaded" not in t, t)
+    ui.home()
+    ui.click(r"←|^Back|^Home", 600) if ui.btn(r"←|^Back|^Home").count() else None
+    ui.click(r"^Open$", 1200)
+    check("[Open] opens that report", ui.view() == "view-report" and T2 in ui.text() and "f bad" in ui.text(), (ui.view(), ui.text()[:300]))
+    check("attention bar covers no control on the report", ui.pg.evaluate(COVER_JS) == [], ui.pg.evaluate(COVER_JS))
+    ui.pg.screenshot(path=d3.OUT + "/d5_bar_attention.png")
+    ui.click(r"^Remove$", 300, last=True)
+    ui.click(r"again to remove", 900, last=True)
+    check("removing the failed photo removes the attention bar", "attention" not in bar_text(ui), bar_text(ui))
+    ui.done_("bar failed")
+
+    ui = queued(br, ["r one", "r two", "r three"])
+    release(ui)
+    release(ui, "Invalid", ms=700)                   # only a failed photo can be removed
+    ui.click(r"←|^Back", 900)
+    rem = ui.btn(r"^Remove$").count()
+    ui.click(r"^Remove$", 300, last=True)
+    ui.click(r"again to remove", 900, last=True)
+    check("a removed queued photo lowers m: '1 of 2'", rem > 0 and "1 of 2" in bar_text(ui), (rem, bar_text(ui)))
+    ui.pg.evaluate("localStorage.setItem('qaGate', '1')")
+    ui.pg.add_init_script("if (localStorage.getItem('qaGate')) window.GATE = [];")
+    ui.cfg()
+    ui.run(1500)
+    check("after a reload: only the waiting ones count, '0 of 1'", "0 of 1" in bar_text(ui), bar_text(ui))
+    ui.done_("bar remove / reload")
+
+    ui = queued(br, ["q one"])
+    ui.click(r"←|^Back", 900)
+    ui.click(r"^Show QR$", 900)
+    check("QR view: bar shown, no control under it", "0 of 1" in bar_text(ui) and ui.pg.evaluate(COVER_JS) == [], (bar_text(ui), ui.pg.evaluate(COVER_JS)))
+    ui.done_("bar qr")
+
+    ui = queued(br, ["m bad", "m wait"], on=T1, ready=True)     # T2 is the report that is ready to submit
+    release(ui, "Conflict", ms=700)
+    ui.home()
+    ui.open_submit()
+    under = ui.pg.evaluate("() => { var b = document.getElementById('ub').getBoundingClientRect(), m = Array.prototype.filter.call(document.querySelectorAll('.modal'), function (e) { return e.getClientRects().length; })[0]; return m ? [m.getBoundingClientRect().bottom <= b.top + 1, b.height] : null; }")
+    check("sign modal open: the modal ends above the bar", ui.modal_open() and under and under[0] and under[1] > 0, under)
+    check("... attention still said, [Open] hidden so the signature cannot be lost", "attention" in bar_text(ui) and not ui.vis(r"^Open$"), (bar_text(ui), ui.vis(r"^Open$")))
+    ui.save_btn().scroll_into_view_if_needed()
+    box, bar = ui.save_btn().bounding_box(), ui.pg.locator("#ub").bounding_box()
+    check("... Save is reachable above the bar", box["y"] + box["height"] <= bar["y"] + 1, (box, bar))
+    ui.pg.screenshot(path=d3.OUT + "/d5_bar_sign.png")
+    ui.done_("bar modal")
+
+    ui = queued(br, ["p one"])
+    ui.click(r"←|^Back", 900)
+    ui.pg.emulate_media(media="print")
+    check("@media print: the bar is not printed", bar_text(ui) == "", bar_text(ui))
+    ui.pg.emulate_media(media="screen")
+    check("... back on screen it is there", "0 of 1" in bar_text(ui), bar_text(ui))
+    ui.pg.evaluate("document.getElementById('rd-print').click()")
+    ui.run(2500)
+    check("print view open: the bar is hidden", ui.pg.locator("#pv").is_visible() and bar_text(ui) == "", (ui.pg.locator("#pv").is_visible(), bar_text(ui)))
+    ui.click(r"^Close$", 900)
+    check("... and back after Close", "0 of 1" in bar_text(ui), bar_text(ui))
+    ui.done_("bar print")
+
+
 SECTIONS = [s_static, s_pdf_states, s_pdf_poll, s_pdf_failed, s_after_final_sign, s_pdf_download, s_pdf_email, s_flush, s_offline,
-            s_watchers, s_print_button, s_print_view, s_print_loading, s_print_layout, s_print_qr]
+            s_watchers, s_print_button, s_print_view, s_print_loading, s_print_layout, s_print_qr, s_upload_bar]
 
 
 def main():

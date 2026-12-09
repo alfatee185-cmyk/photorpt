@@ -1,14 +1,15 @@
 <!--
   FILE    : ClientCapture.html
   PROJECT : PhotoRpt — HtmlService client
-  REV     : 02
-  DATE    : 07/12/2026 11:45
+  REV     : 03
+  DATE    : 09/12/2026 15:00
   AUTHOR  : tp
   SUMMARY : Capture view: native camera input (phone / tablet only), GPS watch,
             preview + caption, then stamp and queue. Contract day3-interface REV 01.
   REVISION HISTORY:
   Rev 01 | 07/12/2026 11:00 | Initial creation (T19)
   Rev 02 | 07/12/2026 11:45 | T20: count no longer deferred
+  Rev 03 | 09/12/2026 15:00 | T35: waiting note replaced by the upload bar
 -->
 <section id="view-capture" class="view" hidden>
   <button type="button" id="cp-back" class="btn btn-quiet">&larr; Report</button>
@@ -17,7 +18,6 @@
   <p id="cp-desktop" class="notice" hidden>Use a phone to take photos.</p>
   <div id="cp-phone" hidden>
     <p><span id="cp-gps" class="badge" role="status">Waiting for GPS</span> <strong id="cp-count"></strong></p>
-    <p class="queue-keep notice" hidden>Keep this page open until all photos are uploaded.</p>
     <p id="cp-msg" class="success" role="status" hidden></p>
     <p id="cp-err" class="err" role="alert" hidden></p>
     <div id="cp-pick">

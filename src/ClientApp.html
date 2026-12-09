@@ -1,8 +1,8 @@
 <!--
   FILE    : ClientApp.html
   PROJECT : PhotoRpt — HtmlService client
-  REV     : 09
-  DATE    : 09/12/2026 10:00
+  REV     : 10
+  DATE    : 09/12/2026 15:00
   AUTHOR  : tp
   SUMMARY : Boot sequence, view switching, Login / Register / Waiting / Not approved / Home.
             Ui = small DOM and form helpers shared by the other client partials.
@@ -16,6 +16,7 @@
   Rev 07 | 08/12/2026 09:00 | T25: Home [To sign (n)] for signers
   Rev 08 | 08/12/2026 14:00 | T26: QR landing once the user is ACTIVE
   Rev 09 | 09/12/2026 10:00 | T32: Home [Watchers] for ADMIN
+  Rev 10 | 09/12/2026 15:00 | T35: upload bar redrawn on every view change; Home badge handler removed
 -->
 <script>
 var Ui = (function () {
@@ -128,6 +129,8 @@ var App = (function () {
     if (name !== current && leaveHooks[current]) leaveHooks[current]();
     current = name;
     for (i = 0; i < views.length; i++) views[i].hidden = views[i].id !== 'view-' + name;
+    /* the upload bar follows login and logout */
+    Queue.render();
     window.scrollTo(0, 0);
   }
 
@@ -476,14 +479,6 @@ var App = (function () {
     onClickAll('input[name=reg-party]', function () { setFieldError('party', ''); loadCompanies(this.value, ''); });
     el('home-logout').onclick = function () { logout(this); };
     el('home-users').onclick = function () { Banner.hide(); Admin.openUsers(); };
-    el('home-queue').onclick = function () {
-      var list = Queue.items('');
-      var i;
-      if (!list.length) return;
-      for (i = 0; i < list.length - 1 && list[i].state !== 'failed'; i++) {}
-      Banner.hide();
-      Detail.open(list[list[i].state === 'failed' ? i : 0].report_id);
-    };
     el('home-companies').onclick = function () { Banner.hide(); Admin.openCompanies(); };
     el('home-watchers').onclick = function () { Banner.hide(); Admin.openWatchers(); };
     onClickAll('.open-s1', function () { Spikes.openS1(); });

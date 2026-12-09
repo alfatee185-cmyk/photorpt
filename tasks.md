@@ -79,4 +79,8 @@ Contract: `docs/contracts/day5-interface.md`. Spec v0.7, plan v0.6.
 | T31 | back | PDF build, JOBS, QR on the server | src/*.gs | [x] qa PASS (offline), live @7 |
 | T32 | front | PDF buttons, print view, Watchers screen, "no connection" text | src/*.html | [x] qa PASS (offline), live @7 |
 | T33 | qa | Tests from the contract; Day 5 device checklist; review T30–T32 | tests/*, docs/qa/* | [x] 278 backend + 291 client; PASS T30, T31, T32 |
-| T34 | main | Push, pinned deploy, ping; tp runs `runSetup`; live PDF check | — | [~] deployed @7, ping + 28 live checks OK; runSetup + device gate open |
+| T34 | main | Push, pinned deploy, ping; tp runs `runSetup`; live PDF check | — | [x] deployed @7; runSetup done 9 Dec 10:35, log clean |
+| T35 | front | Upload bar with the "Don't close LINE" warning (contract REV 04) | src/*.html | [x] qa PASS (offline), live @8 |
+| T36 | back | TestTools.gs: one account plays every role (contract REV 04) | src/*.gs | [x] qa PASS (offline), live @8 |
+| T37 | qa | Tests + review T35, T36; one-account steps in the Day 4 + Day 5 checklists | tests/*, docs/qa/* | [x] 321 backend + 341 client; PASS T35, T36; checklist = one-person run |
+| T38 | main | Push, pinned deploy, ping | — | [x] deployed @8, ping + 28 live checks OK |

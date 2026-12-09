@@ -1,8 +1,8 @@
 <!--
   FILE    : ClientDetail.html
   PROJECT : PhotoRpt — HtmlService client
-  REV     : 05
-  DATE    : 09/12/2026 10:00
+  REV     : 06
+  DATE    : 09/12/2026 15:00
   AUTHOR  : tp
   SUMMARY : Report detail (moved from ClientReports) with photo grid, full-size
             view, caption / move / delete, RFI, signers and "Before submit".
@@ -17,13 +17,12 @@
   Rev 04 | 08/12/2026 14:00 | T26: blocks for edit code, reopen / void, QR, map; photo
                              Previous / Next; edit controls from can.submit (REV 03 b)
   Rev 05 | 09/12/2026 10:00 | T32: PDF block and [Print] markup; notifyFlush after reportSignersSet
+  Rev 06 | 09/12/2026 15:00 | T35: waiting badge and note replaced by the upload bar
 -->
 <section id="view-report" class="view" hidden>
   <button type="button" id="rd-back" class="btn btn-quiet">&larr; Reports</button>
   <h1 id="rd-title">Report</h1>
   <p id="rd-msg" class="success" role="status" hidden></p>
-  <p class="queue-badge notice" hidden></p>
-  <p class="queue-keep notice" hidden>Keep this page open until all photos are uploaded.</p>
   <p id="rd-loading" class="muted" hidden>Loading&hellip;</p>
   <button type="button" id="rd-retry" class="btn" hidden>Try again</button>
   <p id="rd-reject" class="notice" role="status" hidden></p>

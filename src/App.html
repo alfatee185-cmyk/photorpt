@@ -1,8 +1,8 @@
 <!--
   FILE    : App.html
   PROJECT : PhotoRpt — HtmlService client
-  REV     : 10
-  DATE    : 09/12/2026 10:00
+  REV     : 11
+  DATE    : 09/12/2026 15:00
   AUTHOR  : tp
   SUMMARY : App shell: BOOT object, error banner, Loading / Login / Register /
             Waiting / Not approved / Home views, pulls in Css + client partials.
@@ -20,6 +20,7 @@
   Rev 08 | 08/12/2026 09:00 | T25: include ClientSign; Home [To sign]
   Rev 09 | 08/12/2026 14:00 | T26: Home message for a scanned report
   Rev 10 | 09/12/2026 10:00 | T32: include ClientPrint; Home [Watchers] for ADMIN
+  Rev 11 | 09/12/2026 15:00 | T35: Home badge and note replaced by the upload bar (ClientQueue)
 -->
 <!DOCTYPE html>
 <html lang="en">
@@ -119,8 +120,6 @@
     <div class="card">
       <dl id="me-card" class="kv"></dl>
     </div>
-    <button type="button" id="home-queue" class="btn notice queue-badge" hidden></button>
-    <p class="queue-keep notice" hidden>Keep this page open until all photos are uploaded.</p>
     <button type="button" id="home-new" class="btn btn-primary" hidden>New report</button>
     <button type="button" id="home-users" class="btn btn-primary" hidden>Users<span id="home-users-count" class="count" hidden></span></button>
     <button type="button" id="home-companies" class="btn btn-primary" hidden>Companies</button>
