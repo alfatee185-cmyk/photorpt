@@ -1,8 +1,8 @@
 // ═══════════════════════════════════════════════════════
 // FILE    : Workflow.gs
 // PROJECT : PhotoRpt — GAS Backend
-// REV     : 02
-// DATE    : 08/12/2026 13:00
+// REV     : 05
+// DATE    : 09/12/2026 11:00
 // AUTHOR  : tp
 // SUMMARY : Sign-off workflow (docs/contracts/day4-interface): reportSubmit,
 //           signSubmit, signatureImages, reportReopen, reportVoid, reportByQr;
@@ -14,6 +14,10 @@
 // Rev 01 | 08/12/2026 09:00 | T24: initial creation
 // Rev 02 | 08/12/2026 13:00 | T24b: stored hash mismatch -> Invalid; a half-finished sign is
 //        |                  | finished by its retry; Revise writes the report row first
+// Rev 03 | 09/12/2026 09:00 | T30: every status change queues its notices (Notices.gs)
+// Rev 04 | 09/12/2026 10:00 | T31: COMPLETED queues the PDF job; reportGet gains pdf, can.pdf_retry
+// Rev 05 | 09/12/2026 11:00 | Contract REV 03: pdf_head; cancel notices to the audience before
+//        |                  | the change; admin Telegram after the lock
 // ═══════════════════════════════════════════════════════
 
 var SIG_B64_MAX = 200000;
@@ -108,6 +112,9 @@ function reportView_(user, r) {
   out.signatures = signatureRows_(readTab_('SIGNATURES').values, out.report_id).map(function (e) { return publicSignature_(e.g, out.rev); });
   out.qr_url = qrUrl_(r);
   out.can = reportCan_(user, r);
+  out.pdf = { status: pdfState_(r) };
+  out.pdf_head = { project: cfg_('pdf_project'), contract_no: cfg_('pdf_contract_no') };
+  out.can.pdf_retry = user.role === 'ADMIN' && out.pdf.status === 'FAILED';
   return out;
 }
 
@@ -264,6 +271,7 @@ function advance_(user, x, g) {
   var extra = { sig_id: String(g.sig_id), decision: decision };
   if (decision === 'REJECT') {
     revise_(x, user.user_id, 'report_reject', extra);
+    noticeRejected_(user.user_id, x.r, g, from);
     return;
   }
   if (from === 'DRAFT') {
@@ -276,6 +284,8 @@ function advance_(user, x, g) {
   saveStatus_(x);
   cancelEditCode_(x.r.report_id);
   logStatus_(user.user_id, from === 'DRAFT' ? 'report_submit' : 'report_sign', x, from, extra);
+  if (x.r.status === 'COMPLETED') queuePdf_(String(x.r.report_id));    /* "completed" goes out with the PDF */
+  else noticeWaiting_(user.user_id, x.r, from);
 }
 
 /** The new signature PNG in signatures/ under the report folder. Outside the lock. */
@@ -328,6 +338,7 @@ function sign_(user, data, isSubmit) {
     throw e;
   }
   if (!stored) trashFiles_(files);
+  sendTelegramLater_();
   return reportViewById_(user, reportId);
 }
 
@@ -367,7 +378,9 @@ function reportReopen(token, data) {
     var reportId = withLock_(function () {
       var x = findReport_(ctx.user, d.report_id), status = String(x.r.status);
       if (!currentStep_(status) && status !== 'COMPLETED') throw err_('Conflict', 'status');
-      revise_(x, ctx.user.user_id, 'report_reopen', { reason: reqText_(d, 'reason', 500) });
+      var reason = reqText_(d, 'reason', 500), was = cancelAudience_(x.r);
+      revise_(x, ctx.user.user_id, 'report_reopen', { reason: reason });
+      noticeAdmin_('reopened', ctx.user.user_id, x.r, was, reason);
       return String(x.r.report_id);
     });
     return reportViewById_(ctx.user, reportId);
@@ -381,11 +394,12 @@ function reportVoid(token, data) {
     var reportId = withLock_(function () {
       var x = findReport_(ctx.user, d.report_id), from = String(x.r.status);
       if (from === 'VOID') throw err_('Conflict', 'status');
-      var reason = reqText_(d, 'reason', 500);
+      var reason = reqText_(d, 'reason', 500), was = cancelAudience_(x.r);
       x.r.status = 'VOID';
       saveStatus_(x);
       cancelEditCode_(x.r.report_id);
       logStatus_(ctx.user.user_id, 'report_void', x, from, { reason: reason });
+      noticeAdmin_('voided', ctx.user.user_id, x.r, was, reason);
       return String(x.r.report_id);
     });
     return reportViewById_(ctx.user, reportId);

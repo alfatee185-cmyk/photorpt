@@ -66,3 +66,17 @@ Contract: `docs/contracts/day4-interface.md` REV 05. Spec v0.7, plan v0.6.
 | T26 | front | QR + landing, edit code, ADMIN reopen / void, map, photo prev / next; contract REV 03 b, c, d, g | src/*.html | [x] qa PASS (offline), live @6 |
 | T27 | qa | Tests from the contract; Day 4 device checklist; review T24–T26 | tests/*, docs/qa/* | [x] 505 backend + 362 client; PASS T24, T24b, T25, T26 |
 | T28 | main | Push, pinned deploy, ping; tp runs `runSetup`; 3-party device gate | — | [~] deployed @6, ping + 28 live checks OK; runSetup + device gate open |
+
+
+## Day 5 — Thu 10 Dec 2026 build (started Wed 9 Dec, session 07)
+
+Contract: `docs/contracts/day5-interface.md`. Spec v0.7, plan v0.6.
+
+| ID | Owner | Task | Files | Status |
+|---|---|---|---|---|
+| T29 | main | Day 5 contract; blank A4 Slides file `PhotoRpt-A4` in `_system/` | docs/contracts/day5-interface.md, tasks.md | [x] |
+| T30 | back | Outbox, notices, watchers, sweep trigger | src/*.gs | [x] qa PASS (offline) |
+| T31 | back | PDF build, JOBS, QR on the server | src/*.gs | [x] qa PASS (offline) |
+| T32 | front | PDF buttons, print view, Watchers screen, "no connection" text | src/*.html | [ ] |
+| T33 | qa | Tests from the contract; Day 5 device checklist; review T30–T32 | tests/*, docs/qa/* | [ ] |
+| T34 | main | Push, pinned deploy, ping; tp runs `runSetup`; live PDF check | — | [ ] |

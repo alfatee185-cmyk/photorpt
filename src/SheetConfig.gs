@@ -1,8 +1,8 @@
 // ═══════════════════════════════════════════════════════
 // FILE    : SheetConfig.gs
 // PROJECT : PhotoRpt — GAS Backend
-// REV     : 08
-// DATE    : 08/12/2026 09:00
+// REV     : 09
+// DATE    : 09/12/2026 09:00
 // AUTHOR  : tp
 // SUMMARY : Registry of every DB tab and its header row (spec v0.7 §5.3).
 //           Column indices are derived lazily by COL_(sheet) — never
@@ -19,6 +19,7 @@
 // Rev 06 | 07/12/2026 11:00 | COMPANIES company_name + short_code are text ("007" stays "007")
 // Rev 07 | 07/12/2026 17:00 | T18: PHOTOS text/time columns and RFI rfi_title, confirmed_by are text
 // Rev 08 | 08/12/2026 09:00 | T24: REPORTS.content_hash and the SIGNATURES text / time columns are text
+// Rev 09 | 09/12/2026 09:00 | T30: NOTIFY_LOG, JOBS and WATCHERS text / time columns are text
 // ═══════════════════════════════════════════════════════
 
 /* Top level holds only literals (file load order is unspecified). */
@@ -62,7 +63,7 @@ var TEXT_COLS = {
   REPORTS: ['report_id', 'report_no', 'company_id', 'rfi_id', 'rfi_no', 'folder_id', 'pdf_file_id', 'qr_token',
     'station_kp', 'system_package', 'discipline', 'title', 'remarks', 'updated_at', 'content_hash'],
   REPORT_SIGNERS: ['rs_id', 'report_id', 'user_id', 'added_by'],
-  WATCHERS: ['watch_id', 'user_id', 'scope_value', 'created_by'],
+  WATCHERS: ['watch_id', 'user_id', 'scope_value', 'created_by', 'created_at'],
   REPORT_NOS: ['report_no', 'report_id', 'issued_by'],
   MASTER_LOC: ['loc_code'],
   PHOTOS: ['photo_id', 'report_id', 'file_id', 'thumb_file_id', 'caption', 'captured_at_device',
@@ -74,9 +75,9 @@ var TEXT_COLS = {
   COMPANIES: ['company_id', 'company_name', 'short_code'],
   SESSIONS: ['session_id', 'user_id'],
   COUNTERS: ['counter_key'],
-  NOTIFY_LOG: ['notify_id', 'report_id'],
+  NOTIFY_LOG: ['notify_id', 'report_id', 'recipient', 'payload', 'last_error', 'created_at', 'sent_at'],
   EVENT_LOG: ['actor_user_id', 'entity_id'],
-  JOBS: ['job_id', 'report_id'],
+  JOBS: ['job_id', 'report_id', 'last_error', 'created_at', 'updated_at'],
   API_USAGE: ['user_id'],
   CONFIG: ['key', 'value']
 };

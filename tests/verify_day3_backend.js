@@ -29,7 +29,7 @@ function uuid() { return crypto.randomUUID(); }
 function world(opt) {
   opt = opt || {};
   var tabs = {}, cache = {}, hooks = {}, logs = [], locks = { held: 0, bad: 0 }, writes = [], cacheCfg = { fail: false };
-  var clock = { now: Date.parse('2026-12-08T03:00:00.000Z') };
+  var clock = { now: Date.parse('2026-12-08T03:00:00.000Z') }, triggers = [];
   var props = { SESSION_HMAC_SECRET: 'test-secret', EXEC_URL: 'https://exec.secret.test/macros/s/SECRETDEPLOY/exec', DB_ID: 'db',
     LINE_LOGIN_CHANNEL_ID: 'lid', LINE_LOGIN_CHANNEL_SECRET: 's', LINE_MSG_TOKEN: 'LINETOKEN-SECRET-123',
     ADMIN_EMAILS: 'boss@x.test', ROOT_FOLDER_ID: 'ROOT', SYSTEM_FOLDER_ID: 'SYS', BACKUP_FOLDER_ID: 'BAK',
@@ -143,7 +143,17 @@ function world(opt) {
       getFolderById: function (id) { die(); if (!nodes[id]) throw new Error('No item with the given ID'); return nodes[id].api; },
       getFileById: function (id) { die(); if (!files[id] || files[id].gone) { if (nodes[id] || id === 'ss') return { moveTo: function () {} }; throw new Error('No item with the given ID'); } return files[id].api; },
       createFile: function (a) { return fileNode('MYDRIVE', a); } },
-    ScriptApp: { getProjectTriggers: function () { return []; }, getService: function () { return { getUrl: function () { return ''; } }; } },
+    ScriptApp: { getProjectTriggers: function () { return triggers.slice(); }, getService: function () { return { getUrl: function () { return ''; } }; },
+      newTrigger: function (fn) {                  /* Day 5: runSetup installs the sweep trigger */
+        var every = 0, b = { timeBased: function () { return b; }, everyMinutes: function (m) { every = m; return b; },
+          everyDays: function () { return b; }, atHour: function () { return b; },
+          create: function () {
+            var id = 'TRG-' + (triggers.length + 1), t = { getHandlerFunction: function () { return fn; }, getUniqueId: function () { return id; }, every: every };
+            triggers.push(t);
+            return t;
+          } };
+        return b;
+      } },
     Logger: { log: function () { logs.push([].join.call(arguments, ' ')); } },
     console: { log: function () { logs.push([].join.call(arguments, ' ')); }, warn: function () { logs.push([].join.call(arguments, ' ')); }, error: function () { logs.push([].join.call(arguments, ' ')); } },
     PropertiesService: { getScriptProperties: function () { return { getProperties: function () { return props; },
@@ -197,7 +207,7 @@ function world(opt) {
     Object.keys(g).forEach(function (k) { if (typeof g[k] === 'function' && g[k]._memo !== undefined) delete g[k]._memo; });
   }
   var w = { g: g, tabs: tabs, cache: cache, cacheCfg: cacheCfg, hooks: hooks, logs: logs, locks: locks, writes: writes, clock: clock,
-    nodes: nodes, files: files, drive: drive, kids: kids, filesIn: filesIn, replies: [] };
+    nodes: nodes, files: files, drive: drive, kids: kids, filesIn: filesIn, replies: [], triggers: triggers, props: props, who: who };
   w.tick = function (ms) { clock.now += ms === undefined ? 2000 : ms; };
   w.rpc = function (fn, token, data) {
     resetMemo();

@@ -177,13 +177,13 @@ section('reportGet / reportList additions', function () {
   check('qr_url: "+" is %2B, so r decodes to the report number', !!url && got.qr_url.indexOf('KP12%2B345') !== -1 && url.searchParams.get('r') === String(want.report_no), got.qr_url);
   var list = w.rpc('reportList', w.vA.token, {}).data;
   check('reportList rows have completed_at and no qr_url / signatures', 'completed_at' in list[0] && !('qr_url' in list[0]) && !('signatures' in list[0]), J(Object.keys(list[0])));
-  var CAN = ['edit_signers_ptt', 'edit_signers_sinopec', 'reopen', 'request_edit', 'sign', 'submit', 'void'];
-  check('can = exactly the 7 booleans', got.can && J(Object.keys(got.can).sort()) === J(CAN) && CAN.every(function (k) { return typeof got.can[k] === 'boolean'; }), J(got.can));
+  var CAN = ['edit_signers_ptt', 'edit_signers_sinopec', 'pdf_retry', 'reopen', 'request_edit', 'sign', 'submit', 'void'];
+  check('can = exactly the 7 Day 4 booleans + Day 5 pdf_retry', got.can && J(Object.keys(got.can).sort()) === J(CAN) && CAN.every(function (k) { return typeof got.can[k] === 'boolean'; }), J(got.can));
 
   /* what each user may do, per state */
   var who = { creator: w.vA, colleague: w.vA2, ct: w.ct, ctNot: w.addUser('CONTRACTOR', 'ACTIVE', { company_id: 'C_CT', full_name: 'Not Picked' }), ow: w.ow, admin: w.admin, viewer: w.vw };
   function expect(name, state) {
-    var o = { submit: false, sign: false, edit_signers_sinopec: false, edit_signers_ptt: false, request_edit: false, reopen: false, void: false };
+    var o = { pdf_retry: false, submit: false, sign: false, edit_signers_sinopec: false, edit_signers_ptt: false, request_edit: false, reopen: false, void: false };
     var pending = state === 'PENDING_SINOPEC' || state === 'PENDING_PTT', owner = name === 'creator' || name === 'admin';
     o.submit = state === 'DRAFT' && (name === 'creator' || name === 'colleague');
     o.sign = (state === 'PENDING_SINOPEC' && name === 'ct') || (state === 'PENDING_PTT' && name === 'ow');
@@ -268,7 +268,7 @@ section('reportSubmit: happy path', function () {
   var sig = r.ok ? r.data.signatures[0] : {};
   check('Signature object = exactly the 10 fields, voided false', J(Object.keys(sig).sort()) === J(['comment', 'company', 'decision', 'party', 'rev', 'sig_id', 'signed_at', 'signer_name', 'signer_position', 'voided']) && sig.voided === false && sig.rev === 0, J(sig));
   check('EVENT_LOG row with from, to, rev', w.moved(rep, 'DRAFT', 'PENDING_SINOPEC', 'report_submit'), J(w.events(rep).slice(-2)));
-  check('no report notice today (no LINE / mail)', w.sent.length === n, J(w.sent.slice(n)));
+  check('Day 5 outbox: reportSubmit itself sends nothing (no LINE / mail)', w.sent.length === n, J(w.sent.slice(n)));
   check('content is locked: header, photo, RFI -> Conflict',
     isErr(w.rpc('reportUpdate', w.vA.token, { report_id: rep.report_id, station_kp: rep.station_kp, discipline: rep.discipline, title: 'z', system_package: '', inspection_at: '', remarks: '', updated_at: r.data.updated_at }), 'Conflict') &&
     isErr(up(w, rep), 'Conflict') && isErr(w.rpc('rfiConfirm', w.vA.token, { report_id: rep.report_id, rfi_no: 'Q' }), 'Conflict'));
@@ -397,7 +397,7 @@ section('signing through to COMPLETED', function () {
   var p = sign(w, rep, w.ow);
   var row = w.rowR(rep);
   check('PTT ACCEPT -> COMPLETED with completed_at', p.ok && p.data.status === 'COMPLETED' && !!p.data.completed_at && !!String(row.completed_at), J(p).slice(0, 200));
-  check('stored content_hash unchanged, no JOBS row today, no notices', row.content_hash === hash && !(w.tabs.JOBS || []).slice(1).length && w.sent.length === n);
+  check('stored content_hash unchanged; Day 5: one PENDING PDF job, nothing sent inside the sign call', row.content_hash === hash && (w.tabs.JOBS || []).slice(1).length === 1 && w.sent.length === n);
   check('signatures oldest first: VENDOR, SINOPEC, PTT', p.ok && J(p.data.signatures.map(function (x) { return x.party; })) === J(['VENDOR', 'SINOPEC', 'PTT']));
   check('PTT file name', w.livePng().some(function (f) { return /^PTT_R0_[0-9a-f]{8}\.png$/.test(f.name); }));
 });

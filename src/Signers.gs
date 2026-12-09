@@ -1,8 +1,8 @@
 // ═══════════════════════════════════════════════════════
 // FILE    : Signers.gs
 // PROJECT : PhotoRpt — GAS Backend
-// REV     : 02
-// DATE    : 08/12/2026 09:00
+// REV     : 03
+// DATE    : 09/12/2026 09:00
 // AUTHOR  : tp
 // SUMMARY : Signer picking (docs/contracts/day3-interface): signerCandidates,
 //           reportSignersSet, and the signer lists shown by reportGet. Step
@@ -12,6 +12,7 @@
 // Rev 01 | 07/12/2026 17:00 | T18: initial creation
 // Rev 02 | 08/12/2026 09:00 | T24: changes after submit (a step already signed is closed; an
 //        |                  | open step keeps at least one active signer)
+// Rev 03 | 09/12/2026 09:00 | T30: a signer added to the step now waiting gets a notice
 // ═══════════════════════════════════════════════════════
 
 var SIGNERS_PER_STEP = 10;
@@ -139,6 +140,7 @@ function reportSignersSet(token, data) {
           added: add.map(function (s) { return s.user_id; }),
           removed: drop.map(function (e) { return String(e.s.user_id); }) });
       }
+      noticeSigners_(ctx.user.user_id, x.r, add);
       return reportSigners_(reportId);
     });
   });

@@ -1,8 +1,8 @@
 // ═══════════════════════════════════════════════════════
 // FILE    : Setup.gs
 // PROJECT : PhotoRpt — GAS Backend
-// REV     : 05
-// DATE    : 07/12/2026 09:30
+// REV     : 08
+// DATE    : 09/12/2026 11:00
 // AUTHOR  : tp
 // SUMMARY : runSetup() — idempotent bootstrap (gas-spec v0.2 §3). Run from
 //           the Apps Script editor only (grants scopes). Safe to re-run: never
@@ -17,6 +17,9 @@
 // Rev 03 | 06/12/2026 08:17 | Lock wait 30 s -> 10 s (gas-spec rule)
 // Rev 04 | 06/12/2026 12:00 | T6: seed COMPANIES (Sinopec/PTT/WTL) when it has no data rows
 // Rev 05 | 07/12/2026 09:30 | T12: seed MASTER_LOC / MASTER_PKG when empty (Masters.gs)
+// Rev 06 | 09/12/2026 09:00 | T30: A4_TEMPLATE_ID from _system/PhotoRpt-A4; 5-minute sweep trigger
+// Rev 07 | 09/12/2026 10:00 | T31: the sweep also finishes waiting PDFs
+// Rev 08 | 09/12/2026 11:00 | Contract REV 03: dead PDF runs first, 3 min flush, PDF only before 90 s
 // ═══════════════════════════════════════════════════════
 
 /* Drive tree (spec §5.1): [propertyKey, folderName, parentPropertyKey|null] */
@@ -30,10 +33,15 @@ var DRIVE_TREE = [
 
 /*
  * Time-driven triggers: [handlerName, everyMinutes | 'daily@H'].
- * Empty on Day 1 — a trigger is added here only on the day its handler exists
- * (notifyRetry_ Thu, pdfSweep_ Thu, dailyBackup_ post-pilot).
+ * A trigger is added here only on the day its handler exists
+ * (dailyBackup_ post-pilot).
  */
-var TRIGGERS = [];
+var TRIGGERS = [['sweep', 5]];
+
+var A4_TEMPLATE_NAME = 'PhotoRpt-A4';
+
+var SWEEP_FLUSH_MS = 180000;     /* the sweep stops sending after this */
+var SWEEP_PDF_BY_MS = 90000;     /* and starts a PDF only before this */
 
 /* Public name so it shows in the editor's Run menu, hence the caller check. */
 function runSetup() {
@@ -121,6 +129,9 @@ function setup_() {
   /* 3c. Masters seed (each only while its tab has no data rows) */
   seedMasters_(ss, log);
 
+  /* 3d. PDF page template: stored once, never changed */
+  setTemplateId_(p, log);
+
   /* 4. Triggers (by handler name, never duplicated) */
   var existing = {}, trg = ScriptApp.getProjectTriggers();
   for (var t = 0; t < trg.length; t++) existing[trg[t].getHandlerFunction()] = true;
@@ -146,4 +157,46 @@ function setup_() {
   if (mismatches.length) log.push('HEADER MISMATCH (not rewritten, fix by hand): ' + mismatches.join(', '));
   log.push(missing.length ? 'MANUAL Script Properties still empty: ' + missing.join(', ') : 'All manual Script Properties set');
   console.log('runSetup\n  ' + log.join('\n  '));
+}
+
+/** A4_TEMPLATE_ID = the one Google Slides file PhotoRpt-A4 in _system/. Never fails the setup. */
+function setTemplateId_(p, log) {
+  if (p.getProperty('A4_TEMPLATE_ID')) return;
+  var found = [];
+  try {
+    var it = DriveApp.getFolderById(p.getProperty('SYSTEM_FOLDER_ID')).getFilesByName(A4_TEMPLATE_NAME);
+    while (it.hasNext()) {
+      var f = it.next();
+      if (!f.isTrashed() && f.getMimeType() === 'application/vnd.google-apps.presentation') found.push(f.getId());
+    }
+  } catch (e) {
+    log.push('WARN A4_TEMPLATE_ID not set: could not search _system (' + (e && e.name) + ')');
+    return;
+  }
+  if (found.length === 1) { p.setProperty('A4_TEMPLATE_ID', found[0]); log.push('A4_TEMPLATE_ID set'); }
+  else log.push('WARN A4_TEMPLATE_ID not set: ' + found.length + ' Slides files named ' + A4_TEMPLATE_NAME + ' in _system');
+}
+
+/** True when e comes from one of the project's own sweep triggers. */
+function isSweepTrigger_(e) {
+  var uid = e && e.triggerUid;
+  return !!uid && ScriptApp.getProjectTriggers().some(function (t) {
+    return t.getHandlerFunction() === 'sweep' && String(t.getUniqueId()) === String(uid);
+  });
+}
+
+/**
+ * The 5-minute trigger. A trigger handler needs a public name, so it does
+ * nothing unless a trigger of this project (or the editor) is calling.
+ */
+function sweep(e) {
+  if (!isSweepTrigger_(e) && !isEditorCall_()) return;
+  var start = Date.now();
+  try { expireRuns_(); }
+  catch (err0) { console.error('sweep jobs ' + (err0 && err0.stack ? err0.stack : err0)); }
+  try { flushNotices_(null, SWEEP_FLUSH_MS); }
+  catch (err) { console.error('sweep notices ' + (err && err.stack ? err.stack : err)); }
+  /* a PDF needs up to 2 of the 6 minutes: start one only when the run is still young */
+  try { sweepPdf_(Date.now() - start < SWEEP_PDF_BY_MS); }
+  catch (err2) { console.error('sweep pdf ' + (err2 && err2.stack ? err2.stack : err2)); }
 }

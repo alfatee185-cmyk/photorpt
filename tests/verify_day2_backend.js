@@ -97,7 +97,9 @@ function world(opt) {
     DriveApp: { getRootFolder: function () { return nodes.MYDRIVE.api; },
       getFolderById: function (id) { die(); if (!nodes[id]) throw new Error('No item with the given ID'); return nodes[id].api; },
       getFileById: function () { return { moveTo: function () {} }; } },
-    ScriptApp: { getProjectTriggers: function () { return []; }, getService: function () { return { getUrl: function () { return ''; } }; } },
+    ScriptApp: { getProjectTriggers: function () { return []; },
+      newTrigger: function () { var b = { timeBased: function () { return b; }, everyMinutes: function () { return b; }, create: function () {} }; return b; },   /* Day 5 trigger */
+      getService: function () { return { getUrl: function () { return ''; } }; } },
     Logger: { log: function () { logs.push([].join.call(arguments, ' ')); } },
     console: { log: function () { logs.push([].join.call(arguments, ' ')); }, warn: function () { logs.push([].join.call(arguments, ' ')); }, error: function () { logs.push([].join.call(arguments, ' ')); } },
     PropertiesService: { getScriptProperties: function () { return { getProperties: function () { return props; },
@@ -874,7 +876,8 @@ section('runSetup on a Day 1 database (upgrade)', function () {
   check('no existing header or row changed in any existing tab', !changed.length, J(changed));
   var grew = Object.keys(before).filter(function (n) { return now.tabs[n].length !== before[n].length; }).sort();
   check('only CONFIG, MASTER_LOC, MASTER_PKG gain rows', J(grew) === J(['CONFIG', 'MASTER_LOC', 'MASTER_PKG']), J(grew));
-  check('CONFIG gains exactly photo_max_px + photo_jpeg_q', J(now.tabs.CONFIG.slice(before.CONFIG.length).map(function (r) { return r[0]; })) === J(['photo_max_px', 'photo_jpeg_q']));
+  check('CONFIG gains exactly photo_max_px, photo_jpeg_q + the four Day 5 pdf_ keys', J(now.tabs.CONFIG.slice(before.CONFIG.length).map(function (r) { return r[0]; }).sort()) ===
+    J(['pdf_contract_no', 'pdf_logo_left', 'pdf_logo_right', 'pdf_project', 'photo_jpeg_q', 'photo_max_px']));
   check('no HEADER MISMATCH in the setup log', !now.logs.some(function (l) { return /HEADER MISMATCH/.test(l); }));
   check('seed sizes: MASTER_LOC 38, MASTER_PKG 283', now.rows('MASTER_LOC').length === 38 && now.rows('MASTER_PKG').length === 283, J([now.rows('MASTER_LOC').length, now.rows('MASTER_PKG').length]));
   fs.rmSync(dir, { recursive: true, force: true });

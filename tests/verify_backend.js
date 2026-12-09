@@ -43,7 +43,9 @@ function world(opt) {
       getEffectiveUser: function () { return { getEmail: function () { return who.effective; } }; } },
     DriveApp: { getRootFolder: function () { who.driveTouched = true; return folder(); }, getFolderById: function () { who.driveTouched = true; return folder(); },
       getFileById: function () { return { moveTo: function () {} }; } },
-    ScriptApp: { getProjectTriggers: function () { return []; }, getService: function () { return { getUrl: function () { return ''; } }; } },
+    ScriptApp: { getProjectTriggers: function () { return []; },
+      newTrigger: function () { var b = { timeBased: function () { return b; }, everyMinutes: function () { return b; }, create: function () {} }; return b; },   /* Day 5 trigger */
+      getService: function () { return { getUrl: function () { return ''; } }; } },
     Logger: { log: function () { w_logger.push(Array.prototype.slice.call(arguments).join(' ')); } },
     console: { log: function () {}, warn: function () {}, error: function () {} },
     PropertiesService: { getScriptProperties: function () { return { getProperties: function () { return props; },

@@ -1,8 +1,8 @@
 // ═══════════════════════════════════════════════════════
 // FILE    : Config.gs
 // PROJECT : PhotoRpt — GAS Backend
-// REV     : 03
-// DATE    : 07/12/2026 09:00
+// REV     : 04
+// DATE    : 09/12/2026 09:00
 // AUTHOR  : tp
 // SUMMARY : Script Properties (secrets + IDs) and CONFIG-sheet tunables,
 //           both memoized per execution. db_() = the PhotoRpt-DB handle.
@@ -11,6 +11,7 @@
 // Rev 01 | 06/12/2026 08:20 | Initial creation
 // Rev 02 | 06/12/2026 12:00 | T6: GOOGLE_CLIENT_ID/SECRET removed from MANUAL_PROPS
 // Rev 03 | 07/12/2026 09:00 | T11: CONFIG defaults photo_max_px, photo_jpeg_q (D38)
+// Rev 04 | 09/12/2026 09:00 | T30: CONFIG defaults for the PDF page (blank = left out)
 // ═══════════════════════════════════════════════════════
 
 /* Script Properties set by tp by hand (never by code). Setup reports any that are empty. */
@@ -28,7 +29,11 @@ var CONFIG_DEFAULTS = [
   ['rfi_no_regex', '', 'Blank = accept any RFI number (Q1 pending)'],
   ['gemini_daily_ceiling_usd', '1', 'OCR spend ceiling per day'],
   ['photo_max_px', '1280', 'Photo long edge before upload (D38)'],
-  ['photo_jpeg_q', '0.7', 'Photo JPEG quality before upload (D38)']
+  ['photo_jpeg_q', '0.7', 'Photo JPEG quality before upload (D38)'],
+  ['pdf_project', '', 'Project name on the PDF (blank = left out)'],
+  ['pdf_contract_no', '', 'Contract number on the PDF (blank = left out)'],
+  ['pdf_logo_left', '', 'Drive file id of the top left logo (blank = none)'],
+  ['pdf_logo_right', '', 'Drive file id of the top right logo (blank = none)']
 ];
 
 function props_() {
