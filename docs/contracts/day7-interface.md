@@ -1,6 +1,6 @@
 # Day 7 interface contract (back ↔ front ↔ qa) — owned by main
 
-REV 05 · 2026-12-12 (session 09; I = look of the warning card; G, H = upload warning at the top, Thai + English; F = automatic retry of read calls; E at the end replaces the PDF look of D). Adds to day1–day6 contracts, which still apply except where this one says otherwise. Change only through main.
+REV 06 · 2026-12-12 (session 10; J = softer red, replaces the red of I.3 and I.5; I = look of the warning card; G, H = upload warning at the top, Thai + English; F = automatic retry of read calls; E at the end replaces the PDF look of D). Adds to day1–day6 contracts, which still apply except where this one says otherwise. Change only through main.
 Scope: (A) links sent in LINE open in the phone's own browser; (B) a banner for anyone still inside LINE; (C) wording; (D) PDF photo cell without the repeated date / GPS line.
 Why: tp, 12 Dec: PhotoRpt is a web app in Safari / Chrome. LINE is only for login (OAuth) and notices. tp, 12 Dec, on the PDF: the photo already has date, GPS and vendor burned in, and the PDF prints them again.
 
@@ -146,4 +146,17 @@ Model: `docs/design/upload-warning-mockup-v0.1.html` (open in a browser; exact s
 6. Font IBM Plex Sans Thai from Google Fonts, with the system font as fallback: the page must never wait for it.
 7. Contrast AA for all text, 320 px without sideways scroll, no Thai word cut in the middle (`กรุณาตรวจสอบ`, `ถ้าปิดตอนนี้`), motion only as a soft fade and off with `prefers-reduced-motion`. Nothing in print.
 
+8. **Size limits (main, 12 Dec, after qa's measurements):** waiting + failed together may take up to 33% of a 640 px high screen (211 px), in place of G.6's "about 30%"; every other state stays at about 25%. Below 360 px width the side margin may be 10 px and the icon tile 36 px.
+
 Tests (qa): the G tests on the new card, contrast per state, 320 / 390 px screenshots of every state.
+
+## REV 06 (tp, 12 Dec, on the T70 screenshots: "the red alert is too hard")
+
+### J. Softer red (front; replaces the red gradient cards of I.3 and the red notice of I.5, everything else of I stays)
+
+1. **No connection, failed, waiting + failed, offline + failed:** white card as in the mockup: red gradient icon tile (`#EF4444` → `#A30D1D`) with white icon, headline `#A30D1D`, detail `#1F2937`, English `#526071`, count navy / grey, progress line red on `#E5EAF0`, **ตรวจสอบ / Open** button `#A30D1D` with white text. In the combined card the line between the two parts is light grey.
+2. **Capture notice without connection:** pale red box `#FFF0F1`, border `#F2A9B0`, red icon tile, headline `#A30D1D`, English `#526071`, as in the mockup.
+3. No large solid red area anywhere in the warning. Sizes, texts, behaviour and the uploading / done states do not change. Contrast AA stays.
+4. Guide v0.3: the card is white with red (ขาว-แดง), not red.
+
+Tests (qa): colours and contrast of these states updated; new screenshots at 320 / 390 px.

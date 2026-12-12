@@ -82,6 +82,17 @@ qa LOWs, accepted: the banner is about 230 px tall on a 320 px screen when photo
 - **T67 (front):** warning at the top, Thai + English, states, capture notice, `beforeunload`, guide v0.3. tp: "too flat" → card mockup approved (contract I, `docs/design/upload-warning-mockup-v0.1.html`), not built yet.
 - **Wind-down** 14:45 at 87% of the 5-hour budget. Live stays **@11**. HEAD in the editor = @11 + Pdf.gs REV 11 + TestTools REV 06.
 
+---
+
+## Part 3 (session 10, 12 Dec 18:10-19:20): warning card, deployed @12
+
+- **T70 (front):** floating card, contract REV 05 I. No connection / failed were built as solid red cards with white text (main's recommendation, for sunlight).
+- **Decision (tp, on the screenshots):** "the red alert is too hard" → back to the mockup: white card with red accents, pale red capture notice (contract REV 06 J, T71). tp: "much better, go".
+- **Contract I.8 (main):** waiting + failed together may take 33% of a 640 px screen; other states about 25%.
+- **T68 (qa):** PASS T65, T67, T69, T70, T71. Client: warning 297, day1 114, day2 197, day3 283, day4 365, day5 339, day6 69, day7 123, retry 39. Backend: 159, 366, 329, 505, 340, 83, 59, pdf 177. 0 FAIL. Font blocked, hanging and late all tested.
+- **T63 (main):** pushed, remote code pulled back and compared = same as `src/`, pinned deploy **@12** 19:17, ping OK, `verify_day1.py` 28 / 28.
+- **Not proven:** the card on a real iPhone (notch, sunlight, font inside Google's iframe); a real PDF with the T69 change.
+
 ## Next Steps
 
 - [x] A's title set back and signed by PTT
@@ -89,7 +100,8 @@ qa LOWs, accepted: the banner is about 230 px tall on a 320 px screen when photo
 - [ ] tp: LINE greeting message with the app link + `?openExternalBrowser=1`
 - [ ] tp: read the Thai of guide v0.3
 - [x] I16 / I18 failed → decision above
-- [ ] T70 front: warning card (contract I) → T68 qa: one full review of T65, T67, T69, T70 → deploy @12 (T63)
+- [x] T70, T71 warning card → T68 qa → @12 (T63)
+- [ ] tp: warning card on the iPhone; one real PDF made on @12
 - [ ] RFI list as a read-only source: waiting for tp's full link or an export
 
 ---
@@ -99,6 +111,8 @@ qa LOWs, accepted: the banner is about 230 px tall on a 320 px screen when photo
 - #testing — A test step that changes live data must say how to undo it and check the undo. A leftover `x` cost most of a session.
 - #debugging — When a hash does not match, try edits in both directions (removing as well as adding). Session 08 noted "title + x variants" as ruled out, but the stored title was the current one **without** the x.
 - #testing — qa's offline run doesn't include the live suite, so a contract change that reverses a rule must also list `verify_day1.py`.
+- #design — A departure from a mockup tp has approved needs its own picture before it is built. The solid red cards were agreed in words only and cost one more round.
+- #tooling — `clasp push | tail` hides the "Pushed N files" line. Pulling into a scratch folder and comparing with `src/` is the better proof (a pull saves `.gs` as `.js`).
 
 ---
 
@@ -108,3 +122,4 @@ qa LOWs, accepted: the banner is about 230 px tall on a 320 px screen when photo
 |------|--------|
 | 2026-12-12 | Initial |
 | 2026-12-12 | Part 2: phone run, PDF look, warning, wind-down |
+| 2026-12-12 | Part 3: warning card, softer red, @12 live |

@@ -1,14 +1,13 @@
 # HANDOFF.md — PhotoRpt pending work
 
-Items are removed once resolved (history lives in `docs/working-logs/`). Current logs: `docs/working-logs/2026-12-12-day7-browser-app.md`, `docs/working-logs/2026-12-12-day6-outlook-fix-guide.md`, `2026-12-09-day5-build.md`, `2026-12-08-day4-build.md`, `2026-12-08-day4-backend.md`, and `2026-12-07-day3-device-gate.md` for the open phone tests. Live: @11, spec v0.7, plan v0.7. Pilot planned Mon 14 Dec; Fri 11 plan day (Android, rich menu, pilot users) not done.
+Items are removed once resolved (history lives in `docs/working-logs/`). Current logs: `docs/working-logs/2026-12-12-day7-browser-app.md`, `docs/working-logs/2026-12-12-day6-outlook-fix-guide.md`, `2026-12-09-day5-build.md`, `2026-12-08-day4-build.md`, `2026-12-08-day4-backend.md`, and `2026-12-07-day3-device-gate.md` for the open phone tests. Live: @12, spec v0.7, plan v0.7. Pilot planned Mon 14 Dec; Fri 11 plan day (Android, rich menu, pilot users) not done.
 
 ## Needs Implementation — team
 
-**Resume here (session 09 wind-down 12 Dec 14:45, 5-hour budget 87%, resets 18:10). Live @11. The tree holds unreviewed work for @12:**
-- [ ] 1. T70 front: warning card, contract day7 REV 05 I, mockup `docs/design/upload-warning-mockup-v0.1.html`. Red card for "no connection" and "failed". Show tp phone screenshots.
-- [ ] 2. T68 qa: one full review + run of T65 (read retry), T67, T69, T70, guide v0.3. Known: older day3 / day5 / day7 client tests still expect the old bar and don't accept the `beforeunload` dialog.
-- [ ] 3. T63 main: push, deploy @12, ping, `verify_day1.py`. Then tp: I19, I20.
-- [ ] No back teammate is running (closed at ~90% context); start a fresh one if needed.
+**@12 deployed 12 Dec 19:17 (session 10):** upload warning card (Thai + English, soft red), read retry, new PDF look. qa PASS offline, 28 / 28 live checks. Next:
+- [ ] tp, iPhone on @12: I19, I20, and the new warning step in `docs/qa/day7-device-checklist.md` (Airplane mode: is the card at the top and clear? not under the notch? readable in sunlight?).
+- [ ] tp + main: one real PDF made on @12: "COMPLETED" centred in its chip (T69 not seen in a real PDF yet).
+- [ ] qa note, not blocking: on a 320 x 640 phone with photos waiting, **Capture** starts below the screen; it scrolls into view.
 
 **Session 08 resumed to 95%: @10 deployed** (T46 admin alerts by LINE, T47 PDF polling, T50 new PDF layout; qa PASS offline).
 - [ ] Main + tp: look at one real PDF in the new layout (next completion, e.g. A once it can be signed). qa LOWs: `pdf_contract_no` no longer printed (decide); footer "Page 1/3" spacing; 0 photos impossible.
@@ -34,13 +33,13 @@ Thu 10 build (contract `docs/contracts/day5-interface.md` REV 03) is done and **
 - [ ] Deferred by tp 2026-12-07 (no second LINE account for now): live register → approve / reject → LINE + email, and live report create / edit / renumber as a VENDOR. Until then these are tested offline only. Must be done before the pilot; the Wed 9 three-party run needs 3 accounts.
 - [ ] Register → PENDING → Telegram admin notice; NEW/PENDING user calling a non-register RPC → `NotActive`
 
-### Day 7 phone run (log day7-browser-app) — @11 deployed 12 Dec, start here
+### Day 7 phone run (log day7-browser-app) — run on @11; go on with @12
 
 - [ ] tp: `docs/qa/day7-device-checklist.md`, iPhone then Android. Most important: I3 (the button leaves LINE), I4 (login returns to Safari), I13 (PDF: all pages, new layout), I16 + I18 (Safari closed: still logged in? waiting photo kept?). If I16 / I18 fail → decision "Fix for lost waiting photos".
   - Results so far (12 Dec, iPhone, @11): **I4, I12, I13, I14 PASS** (notice link opens Safari, login returns to it, all PDF pages show, Back works; this also closes 4.5). Report A signed by PTT 13:53, COMPLETED, PDF in 32 s. **I1-I3 PASS** (Open in browser leaves LINE). **I7, I8 PASS** (Safari capture: photo 14:11:20, on the server 14:11:32, GPS ±6 m; `PR-KP250+400-PIP-0001` "Day 7", DRAFT). **I16 FAIL: after closing Safari completely, tp had to log in again** (EVENT_LOG login 14:13:10), so the app's storage in Safari did not survive. **I18 FAIL: a photo taken in Airplane mode was gone after Safari was closed and reopened**; only the photo already uploaded was left. So both LINE and Safari lose waiting photos when fully closed (likely cause: the app runs inside Google's iframe, and Safari does not keep storage for embedded pages). Private tab not ruled out by tp's answer. Next: I19, I20, Android (A3, A4: Chrome may behave differently).
   - 14:15: "Something went wrong on the server (reportGet)" once after reopening; Try again worked. Cause unknown (same kind as the Day 3 one). Executions page at 14:15 not checked. T65 = automatic retry of read calls.
-- [x] PDF look: new layout (mockup A) seen in a real PDF and accepted by tp 12 Dec 14:40; signature size stays. Goes live with @12. Still to see: line breaks with real Thai captions.
-- [ ] tp: read the Thai wording of `docs/guide/quick-guide-v0.2.md` (replaces v0.1).
+- [x] PDF look: new layout (mockup A) seen in a real PDF and accepted by tp 12 Dec 14:40; signature size stays. Live @12. Still to see: line breaks with real Thai captions.
+- [ ] tp: read the Thai wording of `docs/guide/quick-guide-v0.3.md` (replaces v0.2).
 
 ### Day 6 checks (log day6-outlook-fix-guide) — @9 deployed 12 Dec
 
@@ -69,7 +68,6 @@ Thu 10 build (contract `docs/contracts/day5-interface.md` REV 03) is done and **
 
 - [ ] **Real user waiting since 11 Dec 08:57:** a WTL E&I Inspector registered (PENDING). No admin was told (Telegram not set up → SKIPPED_NO_CONFIG). Their email ends in `gmail.con` (typo?). tp: `testAdmin` → Users → fix the email → approve or reject. Consider setting the Telegram props, or another admin notice, before the pilot.
 
-- [ ] **Report A (`PR-BV5.10-CIV-0001`): cause found 12 Dec (session 09), not a code bug.** It was signed with the title `Hhgjn`; the sheet says `Hhgjnx` (exact SHA-256 match with the stored hash). The `x` is from checklist step 3.4 and was not removed. tp: in `REPORTS`, change A's title back to `Hhgjn`, then sign A as PTT.
 
 ## Needs Decision — tp
 
@@ -87,6 +85,7 @@ Thu 10 build (contract `docs/contracts/day5-interface.md` REV 03) is done and **
 - qa LOWs (session 04): (1) with a contended lock, save + ensureFolder_ + its log can pass the client's 25 s timeout (Reports.gs:286); the report is saved, a create retry is safe, an update retry shows Conflict → Reload. (2) The "new number" warning also shows when the same station is typed differently ("BV 5.8"); the server keeps the number.
 
 - qa LOWs (session 08): `sent_by` is keyed by full name (two recipients with the same name collide); `notifyUser_` returns the channel through `opt.by` on the caller's object.
+- Tests (session 10): `verify_day4_client.py` crashed once in section "submit" (Caption field not found) in front's run, then passed 365/0 twice; qa's runs were clean. Probably timing (two runs at once), cause not confirmed. If it comes back, look at it properly.
 - Tooling (session 08): no read-only way to pull the live sheet's logs into a session (Drive connector = 3-row sample). Consider a small editor-only export or a Playwright reader.
 
 - Tooling: under Node v26, `node --check src/*.gs` fails with ERR_UNKNOWN_FILE_EXTENSION (a refusal over the file extension, not a syntax error). Session 03 checked syntax by copying to `.cjs`: all OK. Update the `done config` extra_steps/tools to do that (e.g. a `tools/nodecheck.sh`).
