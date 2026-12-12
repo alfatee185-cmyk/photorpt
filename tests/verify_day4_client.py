@@ -732,9 +732,15 @@ def decode_qr(png_bytes):
     return cv2.QRCodeDetector().detectAndDecode(img)[0]
 
 
+# day7 I.6: the one web font is added at startup; Google Fonts CSS differs per browser, so it cannot carry SRI
+FONT_CSS = "https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:"
+
+
 def cdn_tags(ui):
-    return ui.pg.evaluate("""() => Array.prototype.map.call(document.querySelectorAll('script[src], link[rel=stylesheet][href]'),
+    """Library tags on the page: every script / stylesheet with a URL, except that one font stylesheet."""
+    tags = ui.pg.evaluate("""() => Array.prototype.map.call(document.querySelectorAll('script[src], link[rel=stylesheet][href]'),
         e => ({ url: e.src || e.href, integrity: e.getAttribute('integrity') || '', cross: e.getAttribute('crossorigin') }))""")
+    return [t for t in tags if not t["url"].startswith(FONT_CSS)]
 
 
 def tag_checks(label, tags):

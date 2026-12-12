@@ -1,12 +1,12 @@
 # Day 7 phone run (tp, one person): LINE only for login and notices, the app in Safari / Chrome
 
-Contract `docs/contracts/day7-interface.md` REV 01. iPhone first, then Android. Write PASS or FAIL after each step.
+Contract `docs/contracts/day7-interface.md` REV 06. iPhone first, then Android. Write PASS or FAIL after each step.
 A FAIL does not stop the run: write what you saw and go on. **Step I-end (`testEnd`) is required.**
 
 Date: ______  iPhone / iOS: ______  Android: ______  Main says the new version is live: ______
 
 Changing role: in the Apps Script editor run `testVendor` / `testSinopec` / `testPtt` / `testEnd`,
-then close the app and open it again. Change role only when no upload bar is waiting.
+then close the app and open it again. Change role only when no upload card is waiting.
 
 ## iPhone, part 1: leave LINE
 
@@ -26,12 +26,12 @@ Run `testVendor` first.
 | # | Do | Expect |
 |---|---|---|
 | I7 | New report `Day7 A`, **Take photos**, **Capture** | The camera opens. Allow location when asked |
-| I8 | Take 2 photos, one with a caption | Both upload. The date, GPS and vendor are on the picture. The bar says "Don't close this page…" then "You can close this page." |
+| I8 | Take 2 photos, one with a caption | Both upload. The date, GPS and vendor are on the picture. Above **Capture** there is always the amber notice "ถ่ายภาพเฉพาะจุดที่มีสัญญาณ". A card at the top says "อย่าปิดหน้านี้" with a count such as 1/2, then a green card "อัปโหลดครบแล้ว / ปิดหน้านี้ได้" for about 5 seconds |
 | I9 | Set RFI, **Choose signers** (TEST Sinopec signer, TEST PTT signer), **Submit and sign**, draw, **Save** | "Waiting for Sinopec" |
 | I10 | `testSinopec`: in Safari open `Day7 A`, **Review and sign**, Accept, Save | "Waiting for PTT / WTL" |
 | I11 | `testPtt`: the same | "Completed", then **Download PDF** appears (normally within 2 minutes) |
 | I12 | Open LINE. Tap the link in the new "completed" message | **Safari** opens, not the LINE browser. `Day7 A` opens (log in if asked) |
-| I13 | **Download PDF** | All pages show. Under each photo only `#n` and the caption: **no** grey date / GPS line |
+| I13 | **Download PDF** | All pages show, new look: 6 photos a page, all the same size. Under each photo only the number and the caption: **no** grey date / GPS line. "COMPLETED" sits in the middle of its green box |
 | I14 | Go back from the PDF | You are on the report again, still logged in |
 | I15 | Open the "completed" email | It ends with "If the link does not open when you tap it: copy the link into Safari or Chrome, or open PhotoRpt there and tap To sign." |
 
@@ -43,10 +43,10 @@ Run `testVendor`. New report `Day7 B`, **Take photos**, take 1 photo, wait until
 | # | Do | Expect |
 |---|---|---|
 | I16 | Swipe Safari away (close it completely). Open it again, open the bookmark | Still logged in |
-| I17 | Open `Day7 B`, **Take photos**. Then **Airplane mode on, Wi-Fi off**. Take 1 photo, save | The photo says "Waiting" |
+| I17 | Open `Day7 B`, **Take photos**. Then **Airplane mode on, Wi-Fi off**. Take 1 photo, save | The photo says "Waiting". Waiting state in Airplane mode: is the warning at the top and clear? A white card with a **red** icon and headline: "ไม่มีสัญญาณ อย่าปิดหน้านี้ … เหลือ 1 ภาพที่ยังไม่อัปโหลด ถ้าปิดตอนนี้ภาพจะหาย", and the notice above Capture turns pale red: "ตอนนี้ไม่มีสัญญาณ ยังไม่ควรถ่ายภาพ". Read it outdoors in sunlight and scroll: the card stays at the top and hides no button |
 | I18 | Swipe Safari away. Airplane mode **off**. Open Safari and the bookmark. Wait 1 minute | The photo uploads by itself and `Day7 B` has 2 photos. If the photo is gone: write FAIL |
-| I19 | In LINE, open an old link again. **Airplane mode on**, take 1 more photo on `Day7 B` | The box also says "Wait until all photos are uploaded first." |
-| I20 | Airplane mode **off**, stay in LINE until the bar is done | The sentence goes away. The box stays |
+| I19 | In LINE, open an old link again. **Airplane mode on**, take 1 more photo on `Day7 B` | The box also says "รออัปโหลดภาพให้ครบก่อน" / "Wait until all photos are uploaded first." |
+| I20 | Airplane mode **off**, stay in LINE until the card is gone | The sentence goes away. The box stays |
 
 ## Android (Chrome)
 

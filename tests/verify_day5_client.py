@@ -310,8 +310,9 @@ def s_pdf_download(br):
             ui.pg.evaluate("setNet(false)")           # day7 F: a read is tried twice, so stay offline
             ui.click(DL, 2600)
         else:
-            ui.pg.evaluate("ONCE.pdfGet = 'ServerError'")
-            ui.click(DL, 900)
+            ui.pg.evaluate("MODE.pdfGet = 'ServerError'")    # day7 F: fail both tries
+            ui.click(DL, 2600)
+            ui.pg.evaluate("delete MODE.pdfGet")
         check("pdfGet %s: a message, Download still there" % err, ui.vis(DL) and not ui.vis(r"^Save file$") and (ui.has(OFFLINE) if err == "Offline" else ui.has("could not be loaded")), ui.text()[-500:])
         ui.pg.evaluate("setNet(true)")
         ui.click(DL, 900)
@@ -642,7 +643,7 @@ def s_print_loading(br):
     ui.click(r"^Close$", 600)
     ui.wait(70)
     check("closed while loading: no further photoGet, no banner", ui.n("photoGet") == n and not ui.banner(), (n, ui.n("photoGet")))
-    ui.pg.evaluate("delete SILENT.photoGet; ONCE.photoGet = 'ServerError'")
+    ui.pg.evaluate("delete SILENT.photoGet; ONCE.photoGet = 'Busy'")    # day7 F retries ServerError by itself
     ui.click(PRINT, 900)
     ui.run(4000)
     check("one failed photo: [Retry], no [Print now], no banner", ui.vis(r"^Retry$") and not ui.vis(r"^Print now$") and not ui.banner(), ui.btn(".").all_inner_texts())
@@ -702,10 +703,13 @@ def s_print_qr(br):
 
 # ---------------------------------------------------------------- REV 04 / 05: upload bar (T35)
 
-WARN_PAGE = "Don't close this page until all photos are uploaded."
+# day7 G / I texts (contract REV 05)
+WARN_PAGE = ("อย่าปิดหน้านี้", "ภาพที่ยังไม่อัปโหลดจะหาย", "Do not close this page. Photos not uploaded yet will be lost.")
+DONE_PAGE = ("อัปโหลดครบแล้ว", "ปิดหน้านี้ได้", "All photos uploaded. You can close this page.")
+OPEN = r"^(ตรวจสอบ\s*)?Open$"
 LINE_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Safari Line/13.1.0"
 # the bar = the fixed element that holds one of its texts
-BAR_JS = r"""() => { var re = /Don't close|All photos uploaded|need(s)? attention/, all = document.body.getElementsByTagName('*'), i, e;
+BAR_JS = r"""() => { var re = /Do not close|All photos uploaded|need(s)? attention/, all = document.body.getElementsByTagName('*'), i, e;
   for (i = 0; i < all.length; i++) { e = all[i];
     if (e.tagName === 'SCRIPT' || e.tagName === 'STYLE') continue;
     if (getComputedStyle(e).position === 'fixed' && e.getClientRects().length && re.test(e.innerText || '')) return e; }
@@ -753,6 +757,16 @@ def release(ui, err=None, ms=900):
     ui.run(ms)
 
 
+def has(t, parts):
+    return all(x in t for x in parts)
+
+
+def progress(ui):
+    """'done/total' as the card's progress bar tells a screen reader, '' without a card."""
+    return ui.pg.evaluate("() => { var b = (" + BAR_JS + ")(), p = b && b.querySelector('progress, [role=progressbar]');"
+                          " return p ? (p.getAttribute('aria-valuenow') || p.value) + '/' + (p.getAttribute('aria-valuemax') || p.max) : ''; }")
+
+
 def s_upload_bar(br):
     ui = Ui(br)
     check("nothing queued: no bar", bar_text(ui) == "", bar_text(ui))
@@ -760,24 +774,24 @@ def s_upload_bar(br):
 
     ui = queued(br, ["b one", "b two", "b three"])
     t = bar_text(ui)
-    check("3 queued: 'Uploading photos: 0 of 3'", "Uploading photos: 0 of 3" in t, t)
-    check("outside LINE: the 'this page' warning", WARN_PAGE in t and "LINE" not in t, t)
+    check("3 queued: progress 0 of 3, and the count shown", progress(ui) == "0/3" and re.search(r"0\s*/\s*3", t), (progress(ui), t))
+    check("outside LINE: the warning, Thai and English", has(t, WARN_PAGE) and "LINE" not in t, t)
     has_bar = ui.pg.evaluate("() => { var b = (" + BAR_JS + ")(); return !!b && !!b.querySelector('progress, [role=progressbar]'); }")
     check("there is a progress bar element", has_bar)
     check("capture view at 320: no control under the bar, no sideways scroll", ui.pg.evaluate(COVER_JS) == [] and ui.fits(), ui.pg.evaluate(COVER_JS))
     ui.pg.screenshot(path=d3.OUT + "/d5_bar_capture.png")
     release(ui)
-    check("one done: '1 of 3'", "1 of 3" in bar_text(ui), bar_text(ui))
+    check("one done: 1 of 3", progress(ui) == "1/3", progress(ui))
     ui.click(r"←|^Back", 900)
-    check("report view keeps the bar", "1 of 3" in bar_text(ui), (ui.view(), bar_text(ui)))
+    check("report view keeps the bar", progress(ui) == "1/3", (ui.view(), bar_text(ui)))
     check("report view at 320: no control under the bar", ui.pg.evaluate(COVER_JS) == [], ui.pg.evaluate(COVER_JS))
     ui.home()
     ui.click(r"←|^Back|^Home", 600) if ui.btn(r"←|^Back|^Home").count() else None
-    check("home keeps the bar", "1 of 3" in bar_text(ui), (ui.view(), bar_text(ui)))
+    check("home keeps the bar", progress(ui) == "1/3", (ui.view(), bar_text(ui)))
     release(ui)
     release(ui, ms=500)
     t = bar_text(ui)
-    check("all done: 'All photos uploaded. You can close this page.'", "All photos uploaded. You can close this page." in t, t)
+    check("all done: 'All photos uploaded. You can close this page.' in both languages", has(t, DONE_PAGE) and "อย่าปิด" not in t, t)
     ui.wait(3)
     check("... still there after 3.5 s", "All photos uploaded" in bar_text(ui), bar_text(ui))
     ui.wait(3)
@@ -785,14 +799,14 @@ def s_upload_bar(br):
     ui.capture_view(T2)
     ui.shoot(d3.picture("bar.jpg", (800, 600)), "b four")
     ui.run(600)
-    check("a new queue starts again at '0 of 1'", "0 of 1" in bar_text(ui), bar_text(ui))
+    check("a new queue starts again at 0 of 1", progress(ui) == "0/1", progress(ui))
     release(ui)
     ui.done_("bar progress")
 
     ui = queued(br, ["l one"], ua=LINE_UA)
-    check("in LINE (day 7 C): the same 'Don't close this page ...'", WARN_PAGE in bar_text(ui) and "close LINE" not in bar_text(ui), bar_text(ui))
+    check("in LINE (day 7 C): the same 'Do not close this page' warning", has(bar_text(ui), WARN_PAGE) and "close LINE" not in bar_text(ui), bar_text(ui))
     release(ui, ms=500)
-    check("in LINE (day 7 C): 'You can close this page.'", "All photos uploaded. You can close this page." in bar_text(ui), bar_text(ui))
+    check("in LINE (day 7 C): 'You can close this page.'", has(bar_text(ui), DONE_PAGE), bar_text(ui))
     ui.done_("bar LINE")
 
     for err, label in (("net", "offline"), ("Busy", "Busy"), ("ServerError", "ServerError")):
@@ -801,10 +815,9 @@ def s_upload_bar(br):
         release(ui, err, ms=500)
         t = bar_text(ui)
         if err == "net":
-            check("offline wait: 'No connection. 1 of 2 uploaded, the rest will continue by itself.'", "No connection. 1 of 2 uploaded, the rest will continue by itself." in t, t)
+            check("offline wait: red 'no connection' texts, 1 photo left", has(t, ("ไม่มีสัญญาณ อย่าปิดหน้านี้", "เหลือ 1 ภาพที่ยังไม่อัปโหลด", "ถ้าปิดตอนนี้ภาพจะหาย", "No connection. Do not close this page.", "1 photo(s) not uploaded will be lost.")) and progress(ui) == "1/2", (t, progress(ui)))
         else:
-            check("%s wait: 'Waiting to try again. 1 of 2 uploaded.', not 'No connection'" % label, "Waiting to try again. 1 of 2 uploaded." in t and "No connection" not in t, t)
-        check("%s wait: the warning line stays" % label, WARN_PAGE in t, t)
+            check("%s wait: still the 'do not close' state, not 'No connection' (day7 G has no other state)" % label, has(t, WARN_PAGE) and "No connection" not in t and "ไม่มีสัญญาณ" not in t and progress(ui) == "1/2", (t, progress(ui)))
         release(ui, ms=500)
         check("%s: the retry arrives, count goes forward to the end" % label, "All photos uploaded" in bar_text(ui), bar_text(ui))
         ui.done_("bar wait " + label)
@@ -812,14 +825,14 @@ def s_upload_bar(br):
     ui = queued(br, ["f bad", "f good"])
     release(ui, "Invalid", ms=700)
     t = bar_text(ui)
-    check("one failed for good, one moving: progress (of 2) and 'need attention'", re.search(r"of 2\b", t) and re.search(r"1 photos? needs? attention", t) and ui.vis(r"^Open$"), t)
+    check("one failed for good, one moving: progress (of 2) and 'need attention'", progress(ui).endswith("/2") and re.search(r"1 photo(\(s\))?s? needs? attention", t) and "มี 1 ภาพอัปโหลดไม่ได้" in t and ui.vis(OPEN), (progress(ui), t))
     release(ui, ms=900)
     ui.wait(7)
     t = bar_text(ui)
-    check("only the failed one left: 'attention' stays, never 'All photos uploaded'", re.search(r"1 photos? needs? attention", t) and "All photos uploaded" not in t, t)
+    check("only the failed one left: 'attention' stays, never 'All photos uploaded'", re.search(r"1 photo(\(s\))?s? needs? attention", t) and "All photos uploaded" not in t, t)
     ui.home()
     ui.click(r"←|^Back|^Home", 600) if ui.btn(r"←|^Back|^Home").count() else None
-    ui.click(r"^Open$", 1200)
+    ui.click(OPEN, 1200)
     check("[Open] opens that report", ui.view() == "view-report" and T2 in ui.text() and "f bad" in ui.text(), (ui.view(), ui.text()[:300]))
     check("attention bar covers no control on the report", ui.pg.evaluate(COVER_JS) == [], ui.pg.evaluate(COVER_JS))
     ui.pg.screenshot(path=d3.OUT + "/d5_bar_attention.png")
@@ -835,30 +848,30 @@ def s_upload_bar(br):
     rem = ui.btn(r"^Remove$").count()
     ui.click(r"^Remove$", 300, last=True)
     ui.click(r"again to remove", 900, last=True)
-    check("a removed queued photo lowers m: '1 of 2'", rem > 0 and "1 of 2" in bar_text(ui), (rem, bar_text(ui)))
+    check("a removed queued photo lowers m: 1 of 2", rem > 0 and progress(ui) == "1/2", (rem, progress(ui)))
     ui.pg.evaluate("localStorage.setItem('qaGate', '1')")
     ui.pg.add_init_script("if (localStorage.getItem('qaGate')) window.GATE = [];")
     ui.cfg()
     ui.run(1500)
-    check("after a reload: only the waiting ones count, '0 of 1'", "0 of 1" in bar_text(ui), bar_text(ui))
+    check("after a reload: only the waiting ones count, 0 of 1", progress(ui) == "0/1", progress(ui))
     ui.done_("bar remove / reload")
 
     ui = queued(br, ["q one"])
     ui.click(r"←|^Back", 900)
     ui.click(r"^Show QR$", 900)
-    check("QR view: bar shown, no control under it", "0 of 1" in bar_text(ui) and ui.pg.evaluate(COVER_JS) == [], (bar_text(ui), ui.pg.evaluate(COVER_JS)))
+    check("QR view: bar shown, no control under it", progress(ui) == "0/1" and ui.pg.evaluate(COVER_JS) == [], (bar_text(ui), ui.pg.evaluate(COVER_JS)))
     ui.done_("bar qr")
 
     ui = queued(br, ["m bad", "m wait"], on=T1, ready=True)     # T2 is the report that is ready to submit
     release(ui, "Conflict", ms=700)
     ui.home()
     ui.open_submit()
-    under = ui.pg.evaluate("() => { var b = document.getElementById('ub').getBoundingClientRect(), m = Array.prototype.filter.call(document.querySelectorAll('.modal'), function (e) { return e.getClientRects().length; })[0]; return m ? [m.getBoundingClientRect().bottom <= b.top + 1, b.height] : null; }")
-    check("sign modal open: the modal ends above the bar", ui.modal_open() and under and under[0] and under[1] > 0, under)
-    check("... attention still said, [Open] hidden so the signature cannot be lost", "attention" in bar_text(ui) and not ui.vis(r"^Open$"), (bar_text(ui), ui.vis(r"^Open$")))
+    under = ui.pg.evaluate("() => { var b = document.getElementById('ub').getBoundingClientRect(), m = Array.prototype.filter.call(document.querySelectorAll('.modal'), function (e) { return e.getClientRects().length; })[0]; return m ? [m.getBoundingClientRect().top >= b.bottom - 1, b.top, b.height] : null; }")
+    check("sign modal open: the card is at the top, the modal starts below it", ui.modal_open() and under and under[0] and under[1] < 1 and under[2] > 0, under)
+    check("... attention still said, [Open] hidden so the signature cannot be lost", "attention" in bar_text(ui) and not ui.vis(OPEN), (bar_text(ui), ui.vis(OPEN)))
     ui.save_btn().scroll_into_view_if_needed()
     box, bar = ui.save_btn().bounding_box(), ui.pg.locator("#ub").bounding_box()
-    check("... Save is reachable above the bar", box["y"] + box["height"] <= bar["y"] + 1, (box, bar))
+    check("... Save is reachable below the card", box["y"] >= bar["y"] + bar["height"] - 1 and box["y"] + box["height"] <= 640, (box, bar))
     ui.pg.screenshot(path=d3.OUT + "/d5_bar_sign.png")
     ui.done_("bar modal")
 
@@ -867,7 +880,7 @@ def s_upload_bar(br):
     ui.pg.emulate_media(media="print")
     check("@media print: the bar is not printed", bar_text(ui) == "", bar_text(ui))
     ui.pg.emulate_media(media="screen")
-    check("... back on screen it is there", "0 of 1" in bar_text(ui), bar_text(ui))
+    check("... back on screen it is there", progress(ui) == "0/1", progress(ui))
     ui.pg.evaluate("document.getElementById('rd-print').click()")
     ui.run(2500)
     check("print view open: the bar is hidden", ui.pg.locator("#pv").is_visible() and bar_text(ui) == "", (ui.pg.locator("#pv").is_visible(), bar_text(ui)))

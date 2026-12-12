@@ -132,15 +132,55 @@ def s_writes(br):
 
 def s_answers(br):
     ui = fresh(br)
+    reads = ui.pg.evaluate("Object.keys(RPC_READ_ONLY)")
     bad = []
-    for fn in ui.pg.evaluate("Object.keys(RPC_READ_ONLY)"):
-        for err in ("ServerError", "Offline", "Busy", "NotFound", "Conflict"):
+    for fn in reads:
+        for err in ("Offline", "Busy", "NotFound", "Conflict", "Invalid", "Forbidden", "Timeout"):
             ui.pg.evaluate("a => { ONCE[a[0]] = a[1]; }", [fn, err])
             n, cbs, ban = ui.go(fn, [])
-            if not (n == 1 and len(cbs) == 1 and cbs[0]["err"] == err and len(ban) == (0 if err == "Conflict" else 1)):
+            quiet = err in ("Conflict", "Invalid")
+            if not (n == 1 and len(cbs) == 1 and cbs[0]["err"] == err and len(ban) == (0 if quiet else 1)):
                 bad.append((fn, err, n, cbs, len(ban)))
-    check("a server answer {ok:false} is never sent again", not bad, bad[:4])
+    check("any other server answer {ok:false} is never sent again", not bad, bad[:4])
+    bad1, bad2 = [], []
+    for fn in reads:
+        ui.pg.evaluate("a => { ONCE[a] = 'ServerError'; }", fn)
+        n, cbs, ban = ui.go(fn, [])
+        if not (n == 2 and len(cbs) == 1 and cbs[0].get("err") != "ServerError" and len(ban) == (0 if cbs[0]["ok"] else 1)):
+            bad1.append((fn, n, cbs, ban))
+        ui.pg.evaluate("a => { MODE[a] = 'ServerError'; }", fn)
+        n, cbs, ban = ui.go(fn, [])
+        ui.pg.evaluate("a => { delete MODE[a]; }", fn)
+        if not (n == 2 and len(cbs) == 1 and cbs[0] == {"ok": False, "err": "ServerError"} and len(ban) == 1):
+            bad2.append((fn, n, cbs, ban))
+    check("read answered ServerError once: sent again, cb once, no ServerError banner", not bad1, bad1[:3])
+    check("read answered ServerError always: 2 sends (never 3), cb once, one banner", not bad2, bad2[:3])
+    bad = []
+    for fn in ("signSubmit", "reportSubmit", "photoUpload", "pdfBuild", "pdfEmail", "notifyFlush", "reportCreate",
+               "userRegister", "userApprove", "editCodeUse", "rfiConfirm", "reportSignersSet", "logout"):
+        ui.pg.evaluate("a => { MODE[a] = 'ServerError'; }", fn)
+        n, cbs, ban = ui.go(fn, [])
+        ui.pg.evaluate("a => { delete MODE[a]; }", fn)
+        if not (n == 1 and len(cbs) == 1 and cbs[0]["err"] == "ServerError" and len(ban) == 1):
+            bad.append((fn, n, cbs, ban))
+    check("writing call answered ServerError: sent ONCE", not bad, bad[:4])
     ui.done_("answers")
+
+
+def s_offline(br):
+    ui = fresh(br)
+    ui.pg.evaluate("localStorage.setItem('qaNet', 'off')")
+    bad = []
+    for fn in ("reportGet", "me", "pdfStatus"):
+        n, cbs, ban = ui.go(fn, [], ms=300)
+        if not (n == 1 and len(cbs) == 1 and cbs[0] == {"ok": False, "err": "Offline"} and len(ban) == 1):
+            bad.append((fn, n, cbs, ban))
+        ui.run(3000)
+        if ui.state(fn)[0] != 1:
+            bad.append((fn, "second send later", ui.state(fn)[0]))
+    check("onLine false: Offline at once, no second try", not bad, bad[:4])
+    ui.pg.evaluate("localStorage.removeItem('qaNet')")
+    ui.done_("offline")
 
 
 def s_timing(br):
@@ -206,7 +246,7 @@ def s_screen(br):
 def main():
     with sync_playwright() as p:
         br = p.chromium.launch(args=["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"])
-        for s in (s_lists, s_reads, s_writes, s_answers, s_timing, s_token, s_silent, s_screen):
+        for s in (s_lists, s_reads, s_writes, s_answers, s_offline, s_timing, s_token, s_silent, s_screen):
             print("== " + s.__name__[2:])
             try:
                 s(br)

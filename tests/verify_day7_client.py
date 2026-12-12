@@ -47,8 +47,9 @@ TEXT = "PhotoRpt works better in Safari or Chrome."
 BUTTON = "Open in browser"
 HINT = "If nothing happens: LINE menu → Open in default browser."
 WAIT = "Wait until all photos are uploaded first."
-WARN = "Don't close this page until all photos are uploaded."
+WARN = "Do not close this page."
 DONE = "All photos uploaded. You can close this page."
+WAIT_TH = "รออัปโหลดภาพให้ครบก่อน"
 QR = {"r": "PR-KP12+345-MEC-0003", "q": d3.R3.replace("-", "")}
 
 # a visitor with no session (BOOT.token blank and nothing stored)
@@ -217,7 +218,8 @@ def s_waiting_text(br):
     ui.shoot(pic, "w two")
     ui.run(900)
     check("2 photos queued: the banner adds 'Wait until all photos are uploaded first.'", WAIT in banner(ui).get("text", ""), banner(ui).get("text"))
-    check("... upload bar inside LINE: 'Don't close this page ...'", WARN in d5.bar_text(ui) and "LINE" not in d5.bar_text(ui), d5.bar_text(ui))
+    check("... in Thai too (day7 G.5)", WAIT_TH in banner(ui).get("text", ""), banner(ui).get("text"))
+    check("... upload bar inside LINE: 'Do not close this page'", WARN in d5.bar_text(ui) and "LINE" not in d5.bar_text(ui), d5.bar_text(ui))
     ui.pg.screenshot(path=d3.OUT + "/d7_banner_waiting.png")
     ui.home()
     check("... also on Home", WAIT in banner(ui).get("text", ""), banner(ui).get("text"))
@@ -267,7 +269,7 @@ def s_waiting_text(br):
 
     ui = queued_failed(br)
     check("a failed photo (still stored) keeps the sentence", WAIT in banner(ui).get("text", ""), (d5.bar_text(ui), banner(ui).get("text")))
-    ui.click(r"^Open$", 1200)
+    ui.click(d5.OPEN, 1200)
     ui.click(r"^Remove$", 300, last=True)
     ui.click(r"again to remove", 900, last=True)
     check("... removing it takes the sentence away", ui.idb() == [] and WAIT not in banner(ui).get("text", ""), (len(ui.idb()), banner(ui).get("text")))
