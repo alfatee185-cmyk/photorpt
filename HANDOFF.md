@@ -1,21 +1,22 @@
 # HANDOFF.md — PhotoRpt pending work
 
-Items are removed once resolved (history lives in `docs/working-logs/`). Current logs: `docs/working-logs/2026-12-12-day6-outlook-fix-guide.md`, `2026-12-09-day5-build.md`, `2026-12-08-day4-build.md`, `2026-12-08-day4-backend.md`, and `2026-12-07-day3-device-gate.md` for the open phone tests. Live: @10, spec v0.7, plan v0.6. Pilot planned Mon 14 Dec; Fri 11 plan day (Android, rich menu, pilot users) not done.
+Items are removed once resolved (history lives in `docs/working-logs/`). Current logs: `docs/working-logs/2026-12-12-day7-browser-app.md`, `docs/working-logs/2026-12-12-day6-outlook-fix-guide.md`, `2026-12-09-day5-build.md`, `2026-12-08-day4-build.md`, `2026-12-08-day4-backend.md`, and `2026-12-07-day3-device-gate.md` for the open phone tests. Live: @11, spec v0.7, plan v0.6. Pilot planned Mon 14 Dec; Fri 11 plan day (Android, rich menu, pilot users) not done.
 
 ## Needs Implementation — team
 
 **Session 08 resumed to 95%: @10 deployed** (T46 admin alerts by LINE, T47 PDF polling, T50 new PDF layout; qa PASS offline).
-- [ ] **PDF duplicate text (tp, 12 Dec, screenshot of C's old-layout PDF):** each photo already has the capture stamp burned in (date time, lat, lon ±m, vendor), and the PDF repeats date + lat, lon ±m below it, with large gaps. The new layout (T50) still prints the grey "date · lat, lon ±acc" line → contract day6 G change: drop it, keep only "#n Caption" (plus a small "No GPS" / flag note only when the photo has a flag). back + qa, then redeploy.
 - [ ] Main + tp: look at one real PDF in the new layout (next completion, e.g. A once it can be signed). qa LOWs: `pdf_contract_no` no longer printed (decide); footer "Page 1/3" spacing; 0 photos impossible.
-- [ ] tp: run `testHashWhy` in the editor, paste the Execution log → find A's hash_mismatch cause.
 
 Thu 10 build (contract `docs/contracts/day5-interface.md` REV 03) is done and **live @8** (9 Dec 11:14, + upload bar and test switch), qa PASS offline. Next for the team: Fri 11 (device matrix, Android first, fixes, quick guide, rich menu).
 - [ ] **Before the pilot:** tp runs `testEnd()`, test reports voided, `TestTools.gs` and its test sections in `verify_day5_backend.js` removed.
+- [ ] main: spec v0.8 after the Day 7 phone run. v0.7 §(lines 77, 401) still lists the LINE in-app browser as an entry point; Day 7 made Safari / Chrome the place the app runs. Until then `docs/contracts/day7-interface.md` wins on this point.
 - [ ] qa LOW: with the A4 file missing or not A4, every completion uses up 3 tries and tells people "PDF not ready" (ADMIN [Try again] fixes it).
 
 ## tp setup (NO GCP since v0.4)
 
 - GCP project "PhotoRpt" was created in session 02 before the redesign; it is unused now (tp may delete it).
+
+- [ ] **Before the pilot (tp, LINE Official Account Manager):** the greeting message of `5tp.photo-rpt` must contain the app link with `?openExternalBrowser=1` at the end. A new user has no notice yet, so guide v0.2 step 2 ("tap the PhotoRpt link in the LINE chat") depends on it. The rich menu, if made, uses the same link.
 
 ## Needs Verification — after tp setup (main → qa)
 
@@ -25,12 +26,16 @@ Thu 10 build (contract `docs/contracts/day5-interface.md` REV 03) is done and **
 - [ ] Deferred by tp 2026-12-07 (no second LINE account for now): live register → approve / reject → LINE + email, and live report create / edit / renumber as a VENDOR. Until then these are tested offline only. Must be done before the pilot; the Wed 9 three-party run needs 3 accounts.
 - [ ] Register → PENDING → Telegram admin notice; NEW/PENDING user calling a non-register RPC → `NotActive`
 
+### Day 7 phone run (log day7-browser-app) — @11 deployed 12 Dec, start here
+
+- [ ] tp: `docs/qa/day7-device-checklist.md`, iPhone then Android. Most important: I3 (the button leaves LINE), I4 (login returns to Safari), I13 (PDF: all pages, new layout), I16 + I18 (Safari closed: still logged in? waiting photo kept?). If I16 / I18 fail → decision "Fix for lost waiting photos".
+- [ ] tp: read the Thai wording of `docs/guide/quick-guide-v0.2.md` (replaces v0.1).
+
 ### Day 6 checks (log day6-outlook-fix-guide) — @9 deployed 12 Dec
 
 - [ ] During the run: an edit-code request arrives by LINE only (NOTIFY_LOG email row `SKIPPED_LINE_SENT`); reject / completed mails (4.2, 4.7) end with "If the link does not open…".
 - [ ] Live: does company Outlook keep the backup edit-code mail (subject "Request to edit report …")? Needs a signer who is not a LINE friend. If it is still removed: show the code in the app, or ask IT.
 - [ ] Phone: the vendor sees `Edit` after a Reject (qa LOW).
-- [ ] tp: read the Thai wording of `docs/guide/quick-guide-v0.1.md`.
 - [ ] Next session: read EVENT_LOG / NOTIFY_LOG rows after 9 Dec 14:41 (tp tested more on 11 Dec, not yet read). The Drive connector shows only 3 rows per tab; use the Chrome extension or a paste.
 
 ### Day 5 device gate (log day5-build) — runSetup done 9 Dec 10:35
@@ -53,27 +58,15 @@ Thu 10 build (contract `docs/contracts/day5-interface.md` REV 03) is done and **
 
 - [ ] **Real user waiting since 11 Dec 08:57:** a WTL E&I Inspector registered (PENDING). No admin was told (Telegram not set up → SKIPPED_NO_CONFIG). Their email ends in `gmail.con` (typo?). tp: `testAdmin` → Users → fix the email → approve or reject. Consider setting the Telegram props, or another admin notice, before the pilot.
 
-- [ ] **HIGH — report A can't be signed (hash_mismatch), cause not found.** `PR-BV5.10-CIV-0001` Rev 0 PENDING_PTT; PTT sign refused 12 Dec 11:38 / 11:39. Facts (12 Dec):
-  - `testHashWhy` (tp ran it 12:45): every hashed field is a **string** (no Date / number conversion; spreadsheet and script TZ both Asia/Bangkok). `inspection_at` and `vendor_name` cells have the General format, not `@`, but still hold text. stored `7b93a2e96ac0`, computed now `a8aa88df87d2`. The browser (gviz) recompute gives the same `a8aa…`, so the current values are known exactly.
-  - At Sinopec ACCEPT (9 Dec 14:35:57) the computed hash equalled the stored `7b93…` (the check passed). So between 9 Dec 14:35:57 and 12 Dec 11:38 a hashed value of A changed, **with no EVENT_LOG row about A**. tp did not edit the sheet.
-  - Ruled out: a photo added later or deleted (all 7 uploaded 13:54–13:58, none deleted; no subset of photos reproduces 7b93), title + "x" variants, Date conversion.
-  - Note: the checklist's 3.4 title test (hash_mismatch 14:39 9 Dec) was on **C**, not A.
-  - Next: list every write path that rewrites a whole REPORTS / PHOTOS row by index (`writeRow_` in saveStatus_, updatePhotoTotals_, writeSeq_, caption setValue) and check that it cannot write another row's values or re-write a text with changed content (e.g. a value read before the lock, `cellSafe_` adding/removing an apostrophe, a trimmed or normalised Thai caption). Check the Drive version history of PhotoRpt-DB (File → Version history) for A's row between 9 Dec 14:36 and 12 Dec 11:38: that shows exactly which cell changed.
-
+- [ ] **Report A (`PR-BV5.10-CIV-0001`): cause found 12 Dec (session 09), not a code bug.** It was signed with the title `Hhgjn`; the sheet says `Hhgjnx` (exact SHA-256 match with the stored hash). The `x` is from checklist step 3.4 and was not removed. tp: in `REPORTS`, change A's title back to `Hhgjn`, then sign A as PTT.
 
 ## Needs Decision — tp
-
-- [ ] **Direction (tp, 12 Dec, end of session 08): PhotoRpt must be a real web app in the phone's own browser (Safari / Chrome). LINE is used only for login (OAuth) and notices, not as the place the app runs.** The current flow opens the app inside LINE's in-app browser, which is uncomfortable for tp and users. Plan for next session (spec change → contract → team):
-  - Every link PhotoRpt sends in LINE (notices, rich menu, OA greeting) gets `openExternalBrowser=1`, so LINE hands it to Safari / Chrome. Check that the GAS 302 redirect keeps it.
-  - LINE Login from Safari / Chrome (the OAuth callback = EXEC_URL is unchanged); first test it from full Safari (already an open item).
-  - Users open the app from a Home-screen bookmark; the quick guide changes ("open PhotoRpt in Safari", not "in LINE").
-  - Side effects to check: waiting photos survive in Safari's storage (may fix the Day 3 Part C loss); Download PDF opens in the browser's PDF viewer (fixes 4.5); `<input capture>` camera and GPS in Safari / Chrome; the "Don't close LINE" text in the upload bar becomes "Don't close this page".
-
 
 - [ ] Day 5 defaults (log day5-build): ADMIN reopen / void tells the vendor; after COMPLETED it tells everyone who got the PDF.
 - [ ] Day 4 defaults (log day4-build): reject needs a signature; any vendor of the company may submit, only the creator asks for an edit code; ADMIN may reopen / void. Built this way unless tp changes them.
 - [ ] **Fix for lost waiting photos** (after the two tests): always-on warning "Don't close LINE until all photos are uploaded" (small; main suggests doing it first), and / or a capture page on our own web address (changes D2, risks Fri 11). Depends on how often vendors work with no signal.
 
+- [ ] **RFI list as a read-only source (tp, 12 Dec; waiting for tp):** tp wants PhotoRpt to refer to the project's full RFI list (RFI number + status). The link tp sent was a `share.google` short link, which can't be opened on this network: the DNS sends it to the MDES blocked-site server (`illegal.mdes.go.th`, expired certificate). Content not seen. tp will send the full address (docs.google.com / drive.google.com / company site) or an exported Excel / CSV later. Then check, read-only: who can open it (the script runs as tp's account), columns (number, title, status, dates), unique numbers, how often it changes. Only after that: a spec change (pick from the list instead of typing, show the status). Not started.
 - [ ] Q1–Q4 (OPEN_QUESTIONS): RFI sample, owner account D17, logos/project/contract no., pilot participants
 
 - [ ] Masters (T12, 7 Dec), not blocking: is System/Package = "Pipeline" / "Station/Block Valve" (SiteLog work group) what the report header should show? Missing data, left blank: KP for BV, S and RA6MX sites, lat/lon for all sites, any station beyond H1–H5, BV5.8–BV5.20, RA6MX, S01–S19. MASTER_PKG comes from SiteLog's code; check it against SiteLog's live taxonomy sheet.

@@ -105,3 +105,17 @@ Contract: `docs/contracts/day6-interface.md` REV 01.
 | T50 | back | G: PDF redesign — header + sign-off strip on every page, 6 photos per page, no cover page | src/Pdf.gs | [x] qa PASS (offline), live @10; real PDF not seen yet |
 | T51 | qa | Tests for G; review T50 | tests/* | [x] 34 layout checks; PASS T50 (3 LOW) |
 | T52 | back | testHashWhy() editor-only diagnostic | src/TestTools.gs | [x] pushed @10; tp to run |
+
+## Day 7 — Sat 12 Dec 2026 (session 09)
+
+Contract: `docs/contracts/day7-interface.md` REV 01.
+
+| ID | Owner | Task | Files | Status |
+|---|---|---|---|---|
+| T53 | main | A hash_mismatch cause (title `Hhgjn` → `Hhgjnx` in the sheet, not a bug); Day 7 contract | HANDOFF.md, docs/contracts/day7-interface.md, tasks.md | [x] |
+| T54 | back | A, C: LINE links open the phone's browser; mail footer | src/Notify.gs | [x] qa PASS (offline), live @11 |
+| T55 | back | D: PDF photo cell without date / GPS line | src/Pdf.gs | [x] qa PASS (offline), live @11 |
+| T56 | front | B, C: banner inside LINE; upload bar wording | src/*.html | [x] qa PASS (offline), live @11 |
+| T57 | front | C: quick guide v0.2 | docs/guide/quick-guide-v0.2.md | [x] qa PASS (offline), live @11 |
+| T58 | qa | Tests + review T54–T57; Day 7 device checklist | tests/*, docs/qa/* | [x] 70 backend + 122 client; PASS T54–T57 |
+| T59 | main | Push, pinned deploy, ping | — | [x] deployed @11, ping OK, 28 live checks OK |
