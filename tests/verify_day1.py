@@ -231,8 +231,9 @@ def check_desktop(browser):
                   b["found"] and not b["visible"] and not b["link_visible"] and not shown and not hits and not google,
                   "" if b["found"] and not b["visible"] and not hits and not shown and not google else
                   "found=%s visible=%s text hits=%s google links=%d" % (b["found"], b.get("visible"), hits, len(google)))
-            check("2 Login: spike buttons present", frame.evaluate(
-                "() => !!document.querySelector('#view-login .open-s1') && !!document.querySelector('#view-login .open-s7')"))
+            check("2 Login: no test button can be seen (day7 K.1)", frame.evaluate(
+                "() => !Array.from(document.querySelectorAll('button, a, .tests')).some(e => e.getClientRects().length && "
+                "(e.matches('.open-s1, .open-s7, .tests') || /spike/i.test(e.textContent))) && !/device tests|spike/i.test(document.body.innerText)"))
             check_rpc(frame)
         else:
             diag(page)

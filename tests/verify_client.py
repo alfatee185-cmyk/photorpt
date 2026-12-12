@@ -122,6 +122,11 @@ def main():
             pg.clock.run_for(500)
             return pg
 
+        # day7 K.1: no test button, block or heading can be seen; the spike views stay in the project (opened by script here)
+        NOTEST_JS = r"""() => Array.from(document.querySelectorAll('button, a, h1, h2, h3, p, div')).filter(e => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden'
+  && (e.matches('.open-s1, .open-s7, .tests') || /\bspike\b|device tests/i.test(Array.from(e.childNodes).filter(c => c.nodeType === 3).map(c => c.textContent).join(' ')))).map(e => e.id || e.className || e.tagName)"""
+        no_tests = lambda pg: pg.evaluate(NOTEST_JS)
+        open_spike = lambda pg, n: (pg.evaluate("n => Spikes['openS' + n]()", n), pg.clock.run_for(100))
         fits = lambda pg: pg.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
         calls = lambda pg, n: pg.evaluate("n => CALLS.filter(c => c[0] === n).map(c => c[1])", n)
         done = lambda pg, label: (check(label + ": no page/console errors", not pg.errs, pg.errs), pg.context.close())
@@ -138,7 +143,7 @@ def main():
         check("login: NO Google button, NO Open-in-browser, no 'Google' text anywhere",
               pg.query_selector("#login-google") is None and pg.query_selector("#login-external") is None
               and "google" not in pg.inner_text("body").lower() and "open in browser" not in pg.inner_text("body").lower())
-        check("login: spike buttons visible (REV 03)", vis(pg, "#view-login .open-s1") and vis(pg, "#view-login .open-s7"))
+        check("login: no test button (day7 K.1)", no_tests(pg) == [], no_tests(pg))
         check("login fits 320px", fits(pg))
         provs = [a[0].get("provider") for a in calls(pg, "authStart")]
         check("authStart called once, never with provider 'G'", len(provs) == 1 and all(x in (None, "L") for x in provs), provs)
@@ -149,8 +154,8 @@ def main():
 
         pg = page(boot(), ua=UA_LINE, width=390)
         check("LINE in-app UA: same Login view, no Open-in-browser", views(pg) == ["view-login"]
-              and pg.query_selector("#login-external") is None and vis(pg, "#view-login .open-s1"))
-        pg.click("#view-login .open-s1")
+              and pg.query_selector("#login-external") is None and no_tests(pg) == [])
+        open_spike(pg, 1)
         pg.click("#s1-start")
         pg.wait_for_function("!document.getElementById('s1-capture').disabled")
         pg.click("#s1-send")
@@ -170,7 +175,7 @@ def main():
             err({ code: 3, message: 'slow' });
             ok({ coords: { latitude: 1, longitude: 2, accuracy: 3 }, timestamp: Date.now() });
             return 1; }; }""")
-        pg.click("#view-login .open-s1")
+        open_spike(pg, 1)
         pg.click("#s1-gps-start")
         pg.click("#s1-send")
         run(pg)
@@ -214,7 +219,7 @@ def main():
         check("register: nothing prefilled, no party chosen, submit enabled",
               pg.input_value("#reg-full_name") == "" and not pg.evaluate("document.querySelector('input[name=reg-party]:checked')")
               and pg.is_enabled("#reg-submit"))
-        check("register: spike buttons reachable", vis(pg, "#view-register .open-s1") and vis(pg, "#view-register .open-s7"))
+        check("register: no test button (day7 K.1)", no_tests(pg) == [], no_tests(pg))
         check("register fits 320px", fits(pg))
         pg.screenshot(path=os.path.join(OUT, "c_register.png"), full_page=True)
         # empty submit
@@ -326,10 +331,10 @@ def main():
 
         # ---------------- Waiting ----------------
         pg = page(boot(token="abc.def"), status="PENDING")
-        check("waiting: heading + submitted details + Edit + Log out + spikes",
+        check("waiting: heading + submitted details + Edit + Log out, no test button",
               "Waiting for admin approval" in pg.inner_text("#view-waiting h1")
               and all(t in pg.inner_text("#waiting-card") for t in ("Somchai Jaidee", "QC Engineer", "Vendor Alpha", "s@x.co", "0812345678"))
-              and vis(pg, "#waiting-edit") and vis(pg, "#waiting-logout") and vis(pg, "#view-waiting .open-s1"))
+              and vis(pg, "#waiting-edit") and vis(pg, "#waiting-logout") and no_tests(pg) == [])
         check("waiting card does not inject HTML", pg.evaluate("window.XSS !== 1 && !document.querySelector('#view-waiting img')"))
         n = len(calls(pg, "me"))
         pg.click("#waiting-check"); run(pg)
@@ -350,7 +355,7 @@ def main():
         pg.fill("#reg-position", "Site Manager")
         pg.click("#reg-submit"); run(pg, 200)
         check("edit + submit -> Waiting with the new position", views(pg) == ["view-waiting"] and "Site Manager" in pg.inner_text("#waiting-card"))
-        pg.click("#view-waiting .open-s7"); pg.click("#s7-back")
+        open_spike(pg, 7); pg.click("#s7-back")
         check("back from spike returns to Waiting", views(pg) == ["view-waiting"])
         pg.click("#waiting-logout"); run(pg)
         check("Waiting: Log out -> Login, token cleared", views(pg) == ["view-login"] and not token(pg))
@@ -362,7 +367,7 @@ def main():
             check("%s: message + Log out only (no form, no spikes, no Edit)" % st,
                   views(pg) == ["view-rejected"] and vis(pg, "#rejected-logout") and pg.inner_text("#view-rejected h1") == "Not approved"
                   and not pg.query_selector("#view-rejected input") and not pg.query_selector("#view-rejected .open-s1")
-                  and not pg.query_selector("#view-rejected #waiting-edit"))
+                  and not pg.query_selector("#view-rejected #waiting-edit") and no_tests(pg) == [])
             pg.click("#rejected-logout"); run(pg)
             check("%s: Log out works" % st, views(pg) == ["view-login"] and not token(pg))
             done(pg, st)
@@ -373,7 +378,8 @@ def main():
               all(t in pg.inner_text("#me-card") for t in ("Somchai Jaidee", "QC Engineer", "Vendor", "Vendor Alpha")), pg.inner_text("#me-card"))
         check("me card does not inject HTML", pg.evaluate("window.XSS !== 1 && !document.querySelector('#me-card img')"))
         check("BOOT.token: stored, URL cleaned", token(pg) == "abc.def" and pg.evaluate("window.REPLACED === true"))
-        pg.click("#view-home .open-s1")
+        check("Home: no test button (day7 K.1)", no_tests(pg) == [], no_tests(pg))
+        open_spike(pg, 1)
         pg.click("#s1-start")
         pg.wait_for_function("!document.getElementById('s1-capture').disabled")
         v = pg.evaluate("GUM[0].video")
@@ -402,11 +408,11 @@ def main():
         pg.click("#s1-back")
         check("leaving S1 stops camera and GPS", pg.evaluate(
             "document.getElementById('s1-video').srcObject === null && document.getElementById('s1-gps-stop').disabled"))
-        pg.click("#view-home .open-s7")
+        open_spike(pg, 7)
         first = pg.inner_text("#s7-info")
         pg.reload()
         pg.clock.run_for(500)
-        pg.click("#view-home .open-s7")
+        open_spike(pg, 7)
         second = pg.inner_text("#s7-info")
         check("S7 counter survives reload and increases", first.strip().endswith("1") and second.strip().endswith("2"))
         check("S7 never shows the token", "abc.def" not in second)
@@ -425,7 +431,7 @@ def main():
         done(pg, "me timeout")
 
         pg = page(boot())
-        pg.click("#view-login .open-s7")
+        open_spike(pg, 7)
         pg.click("#s7-back")
         check("anon: spike and back returns to Login", views(pg) == ["view-login"])
         done(pg, "anon spike")

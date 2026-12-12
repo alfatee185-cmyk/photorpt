@@ -256,10 +256,11 @@ def main():
                 shown = [e for e in every if btns(pg, e).count()]
                 check("Home %s: exactly %s" % (role, w), sorted(shown) == sorted(w) and views(pg) == ["view-home"], shown)
                 body = text(pg)
-                check("Home %s: me card + Log out + 'Device tests' at the bottom" % role,
-                      "Somchai Jaidee" in body and btns(pg, "log ?out").count() == 1 and "Device tests" in body
-                      and body.index("Somchai Jaidee") < body.index("Device tests")
-                      and btns(pg, "Spike S1").first.bounding_box()["y"] > max(btns(pg, x).first.bounding_box()["y"] for x in w))
+                left = pg.evaluate(r"""() => Array.from(document.querySelectorAll('button, a, h1, h2, h3, p, div')).filter(e => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden'
+  && (e.matches('.open-s1, .open-s7, .tests') || /\bspike\b|device tests/i.test(Array.from(e.childNodes).filter(c => c.nodeType === 3).map(c => c.textContent).join(' ')))).map(e => e.id || e.className || e.tagName)""")
+                check("Home %s: me card + Log out; no test button, block or heading (day7 K.1)" % role,
+                      "Somchai Jaidee" in body and btns(pg, "log ?out").count() == 1 and left == []
+                      and "Device tests" not in body and "Spike" not in body, left)
                 check("Home %s fits 320px" % role, fits(pg))
                 shot(pg, "d2_home_" + role)
                 if role == "ADMIN":
