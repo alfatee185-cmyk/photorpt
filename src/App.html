@@ -1,8 +1,8 @@
 <!--
   FILE    : App.html
   PROJECT : PhotoRpt — HtmlService client
-  REV     : 11
-  DATE    : 09/12/2026 15:00
+  REV     : 12
+  DATE    : 12/12/2026 16:00
   AUTHOR  : tp
   SUMMARY : App shell: BOOT object, error banner, Loading / Login / Register /
             Waiting / Not approved / Home views, pulls in Css + client partials.
@@ -21,6 +21,7 @@
   Rev 09 | 08/12/2026 14:00 | T26: Home message for a scanned report
   Rev 10 | 09/12/2026 10:00 | T32: include ClientPrint; Home [Watchers] for ADMIN
   Rev 11 | 09/12/2026 15:00 | T35: Home badge and note replaced by the upload bar (ClientQueue)
+  Rev 12 | 12/12/2026 16:00 | T56: banner inside LINE (contract day7 B)
 -->
 <!DOCTYPE html>
 <html lang="en">
@@ -30,6 +31,13 @@
 </head>
 <body>
 <header class="topbar">PhotoRpt</header>
+
+<div id="lb" class="lb" hidden>
+  <p><strong>PhotoRpt works better in Safari or Chrome.</strong></p>
+  <p id="lb-wait" class="err" role="status" hidden>Wait until all photos are uploaded first.</p>
+  <a id="lb-open" class="btn btn-primary" target="_top">Open in browser</a>
+  <p class="lb-hint">If nothing happens: LINE menu &rarr; Open in default browser.</p>
+</div>
 
 <div id="banner" class="banner" role="alert" hidden>
   <span id="banner-text"></span>

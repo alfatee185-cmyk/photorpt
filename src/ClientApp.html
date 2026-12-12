@@ -1,8 +1,8 @@
 <!--
   FILE    : ClientApp.html
   PROJECT : PhotoRpt — HtmlService client
-  REV     : 10
-  DATE    : 09/12/2026 15:00
+  REV     : 11
+  DATE    : 12/12/2026 16:00
   AUTHOR  : tp
   SUMMARY : Boot sequence, view switching, Login / Register / Waiting / Not approved / Home.
             Ui = small DOM and form helpers shared by the other client partials.
@@ -17,6 +17,7 @@
   Rev 08 | 08/12/2026 14:00 | T26: QR landing once the user is ACTIVE
   Rev 09 | 09/12/2026 10:00 | T32: Home [Watchers] for ADMIN
   Rev 10 | 09/12/2026 15:00 | T35: upload bar redrawn on every view change; Home badge handler removed
+  Rev 11 | 12/12/2026 16:00 | T56: banner inside LINE: Open in browser link and waiting-photos line
 -->
 <script>
 var Ui = (function () {
@@ -118,7 +119,7 @@ var App = (function () {
   var REG_FIELDS = ['full_name', 'position', 'party', 'company_id', 'email', 'phone'];
   var listSeq = 0;
   var saving = false;
-  /* kept for ClientSpikes diagnostics only */
+  /* drives the banner inside LINE; also shown by ClientSpikes */
   var inLine = navigator.userAgent.indexOf(' Line/') !== -1;
 
   function el(id) { return document.getElementById(id); }
@@ -132,6 +133,36 @@ var App = (function () {
     /* the upload bar follows login and logout */
     Queue.render();
     window.scrollTo(0, 0);
+  }
+
+  /* ---------- banner inside LINE ---------- */
+  /* never carries the session token; a scanned QR (r, q) is kept */
+  function browserUrl() {
+    var pend = BOOT.pending || {};
+    var url = BOOT.exec_url || '';
+    function add(name, value) {
+      url += (url.indexOf('?') === -1 ? '?' : '&') + name + '=' + encodeURIComponent(value);
+    }
+    if (!url) return '';
+    if (pend.r && pend.q) {
+      add('r', pend.r);
+      add('q', pend.q);
+    }
+    add('openExternalBrowser', '1');
+    return url;
+  }
+
+  function lineBanner() {
+    var url = browserUrl();
+    if (!inLine) return;
+    if (url) el('lb-open').setAttribute('href', url);
+    el('lb-open').hidden = !url;
+    el('lb').hidden = false;
+  }
+
+  /* n = photos in this browser's queue, whoever took them */
+  function photosWaiting(n) {
+    el('lb-wait').hidden = !n;
   }
 
   /* ---------- login ---------- */
@@ -467,6 +498,7 @@ var App = (function () {
 
   function start() {
     onAuthError = authError;
+    lineBanner();
     el('banner-close').onclick = Banner.hide;
     el('loading-retry').onclick = function () { Banner.hide(); fetchMe(); };
     el('login-retry').onclick = function () { Banner.hide(); refreshLinks(); };
@@ -505,6 +537,7 @@ var App = (function () {
     show: show,
     goHome: goHome,
     inLine: inLine,
+    photosWaiting: photosWaiting,
     addRow: addRow,
     user: function () { return user; },
     current: function () { return current; },

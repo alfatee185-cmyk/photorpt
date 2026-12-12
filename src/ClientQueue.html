@@ -1,8 +1,8 @@
 <!--
   FILE    : ClientQueue.html
   PROJECT : PhotoRpt — HtmlService client
-  REV     : 02
-  DATE    : 09/12/2026 15:00
+  REV     : 03
+  DATE    : 12/12/2026 16:00
   AUTHOR  : tp
   SUMMARY : Img = shrink, stamp and thumbnail a camera picture.
             Queue = IndexedDB upload queue (memory fallback) and uploader.
@@ -12,6 +12,7 @@
   REVISION HISTORY:
   Rev 01 | 07/12/2026 11:00 | Initial creation (T19)
   Rev 02 | 09/12/2026 15:00 | T35: upload bar with progress and the "do not close" warning; replaces the waiting badge and note
+  Rev 03 | 12/12/2026 16:00 | T56: the bar says "this page" inside LINE too; queue size drives the LINE banner
 -->
 <div id="ub" class="ub" hidden>
   <div id="ub-track" class="ub-track" role="progressbar" aria-label="Photo upload" aria-valuemin="0"><div id="ub-fill" class="ub-fill"></div></div>
@@ -338,7 +339,6 @@ var Queue = (function () {
   function render() {
     var u = user();
     var bar = document.getElementById('ub');
-    var here = navigator.userAgent.indexOf('Line/') !== -1 ? 'LINE' : 'this page';
     var list = mine('');
     var queued = {};
     var failed = 0;
@@ -347,6 +347,8 @@ var Queue = (function () {
     var state = '';
     var id;
     var i;
+    /* every stored photo, also when nobody is logged in */
+    App.photosWaiting(items.length);
     if (!u) {
       bar.hidden = true;
       room();
@@ -372,7 +374,7 @@ var Queue = (function () {
       return;
     }
     if (!list.length) {
-      state = 'All photos uploaded. You can close ' + here + '.';
+      state = 'All photos uploaded. You can close this page.';
       if (!finished) finished = setTimeout(function () { newBatch(); render(); }, DONE_MS);
     } else if (list.length > failed) {
       if (navigator.onLine === false || (backoff && waitErr === 'Offline')) {
@@ -385,7 +387,7 @@ var Queue = (function () {
     }
     line('ub-state', state);
     line('ub-failed', failed ? failed + (failed === 1 ? ' photo needs attention' : ' photos need attention') : '');
-    line('ub-keep', list.length ? 'Don\'t close ' + here + ' until all photos are uploaded.' : '');
+    line('ub-keep', list.length ? 'Don\'t close this page until all photos are uploaded.' : '');
     document.getElementById('ub-open').hidden = !failed;
     document.getElementById('ub-fill').style.width = Math.round(100 * done / total) + '%';
     document.getElementById('ub-track').setAttribute('aria-valuemax', total);
