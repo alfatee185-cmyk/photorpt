@@ -1,6 +1,6 @@
 # HANDOFF.md — PhotoRpt pending work
 
-Items are removed once resolved (history lives in `docs/working-logs/`). Current logs: `docs/working-logs/2026-12-09-day5-build.md`, `2026-12-08-day4-build.md`, `2026-12-08-day4-backend.md`, and `2026-12-07-day3-device-gate.md` for the open phone tests. Live: @8, spec v0.7, plan v0.6.
+Items are removed once resolved (history lives in `docs/working-logs/`). Current logs: `docs/working-logs/2026-12-12-day6-outlook-fix-guide.md`, `2026-12-09-day5-build.md`, `2026-12-08-day4-build.md`, `2026-12-08-day4-backend.md`, and `2026-12-07-day3-device-gate.md` for the open phone tests. Live: @9, spec v0.7, plan v0.6. Pilot planned Mon 14 Dec; Fri 11 plan day (Android, rich menu, pilot users) not done.
 
 ## Needs Implementation — team
 
@@ -19,6 +19,14 @@ Thu 10 build (contract `docs/contracts/day5-interface.md` REV 03) is done and **
 - [ ] Live-only checks: runSetup + bootstrapAdmin refused for anonymous callers; a LINE name starting with `=` stays text; an `= + - @` string in an '@' column doesn't keep a visible apostrophe
 - [ ] Deferred by tp 2026-12-07 (no second LINE account for now): live register → approve / reject → LINE + email, and live report create / edit / renumber as a VENDOR. Until then these are tested offline only. Must be done before the pilot; the Wed 9 three-party run needs 3 accounts.
 - [ ] Register → PENDING → Telegram admin notice; NEW/PENDING user calling a non-register RPC → `NotActive`
+
+### Day 6 checks (log day6-outlook-fix-guide) — @9 deployed 12 Dec
+
+- [ ] During the run: an edit-code request arrives by LINE only (NOTIFY_LOG email row `SKIPPED_LINE_SENT`); reject / completed mails (4.2, 4.7) end with "If the link does not open…".
+- [ ] Live: does company Outlook keep the backup edit-code mail (subject "Request to edit report …")? Needs a signer who is not a LINE friend. If it is still removed: show the code in the app, or ask IT.
+- [ ] Phone: the vendor sees `Edit` after a Reject (qa LOW).
+- [ ] tp: read the Thai wording of `docs/guide/quick-guide-v0.1.md`.
+- [ ] Next session: read EVENT_LOG / NOTIFY_LOG rows after 9 Dec 14:41 (tp tested more on 11 Dec, not yet read). The Drive connector shows only 3 rows per tab; use the Chrome extension or a paste.
 
 ### Day 5 device gate (log day5-build) — runSetup done 9 Dec 10:35
 
@@ -40,9 +48,6 @@ Thu 10 build (contract `docs/contracts/day5-interface.md` REV 03) is done and **
 
 ## Needs Decision — tp
 
-- [ ] **Edit-code mail removed by company Outlook** (one-person run, 9 Dec 14:18 and 14:21; tp said "fix later"). Both mails were `SENT` and arrived, then moved by themselves to **Deleted Items**. Only the edit-code mails were moved; await_sign mails stayed. There is no Outlook rule on tp's side, so it is probably a company mail rule against OTP-like mail from outside. Real signers use company mail, so they may never see a code. Options: send the code by LINE first, with mail as backup; show the code inside the app to the chosen signer instead of mailing it; or reword the mail (no "code" / 6 digits / "10 minutes" together). Ask IT, or test which wording survives.
-- [ ] **Links in company Outlook mail do not open on tap** (step 2.14, 9 Dec): Outlook shows "We can't check the safety of this website right now". Copying the link into Safari works. This is probably Safe Links failing to check the script.google.com redirect. Options: LINE as the main channel; add a line to the mail: "If the link does not open, open PhotoRpt in LINE → To sign".
-
 - [ ] Day 5 defaults (log day5-build): ADMIN reopen / void tells the vendor; after COMPLETED it tells everyone who got the PDF.
 - [ ] Day 4 defaults (log day4-build): reject needs a signature; any vendor of the company may submit, only the creator asks for an edit code; ADMIN may reopen / void. Built this way unless tp changes them.
 - [ ] **Fix for lost waiting photos** (after the two tests): always-on warning "Don't close LINE until all photos are uploaded" (small; main suggests doing it first), and / or a capture page on our own web address (changes D2, risks Fri 11). Depends on how often vendors work with no signal.
@@ -54,6 +59,9 @@ Thu 10 build (contract `docs/contracts/day5-interface.md` REV 03) is done and **
 ## Deferred (not acted on)
 
 - qa LOWs (session 04): (1) with a contended lock, save + ensureFolder_ + its log can pass the client's 25 s timeout (Reports.gs:286); the report is saved, a create retry is safe, an update retry shows Conflict → Reload. (2) The "new number" warning also shows when the same station is typed differently ("BV 5.8"); the server keeps the number.
+
+- qa LOWs (session 08): `sent_by` is keyed by full name (two recipients with the same name collide); `notifyUser_` returns the channel through `opt.by` on the caller's object.
+- Tooling (session 08): no read-only way to pull the live sheet's logs into a session (Drive connector = 3-row sample). Consider a small editor-only export or a Playwright reader.
 
 - Tooling: under Node v26, `node --check src/*.gs` fails with ERR_UNKNOWN_FILE_EXTENSION (a refusal over the file extension, not a syntax error). Session 03 checked syntax by copying to `.cjs`: all OK. Update the `done config` extra_steps/tools to do that (e.g. a `tools/nodecheck.sh`).
 
