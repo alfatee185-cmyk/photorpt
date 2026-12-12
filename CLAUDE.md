@@ -61,7 +61,7 @@ extra_steps:          node --check on src/*.gs before commit
 
 _Overwritten in place at each `done`._
 
-- **Date:** 2026-12-12 (Sat 12), session 08
+- **Date:** 2026-12-12 (Sat 12), session 08 (wind-down at 80%: WIP in `src/` not deployed — admin alerts T46 PASS, PDF poll T47 1 MED, PDF redesign T50 unreviewed; A hash_mismatch HIGH open)
 - **Phase:** Spec **v0.7**, plan **v0.6** (pilot planned Mon 14 Dec; Fri 11 day not done: Android, rich menu, pilot users). Live = **@9**: everything up to @8 + edit code by LINE first (mail only as backup), "If the link does not open…" line on every email, channel per name in the code-sent panel (contract `day6-interface.md` REV 01, qa PASS offline, not tried on a phone). 1-page Thai quick guide `docs/guide/quick-guide-v0.1.md`. `TestTools.gs` still in (removed before the pilot). One-person run `docs/qa/day5-device-checklist.md`: S1–3.8 PASS 9 Dec, resume at 4.1 (`testPtt`); tp's 11 Dec testing not yet read from the sheet. Device gate open: photos waiting to upload are lost when LINE is fully closed. tp = the only user, now Sinopec role via the test switch; `testEnd()` makes tp ADMIN again. Before the pilot: Android test + more LINE accounts.
 - **Drive:** everything under `My Drive/5TP2C/PhotoRpt/` (Apps Script, Handoff folder, `_system/PhotoRpt-DB`, `_system/PhotoRpt-A4` = blank page for the PDF, `reports`, `_rfi`). Script Property `ROOT_FOLDER_ID` points there; code uses IDs only, so moving the folder needs no change.
 - **Apps Script:** project "PhotoRpt" (tp's account, D17 pilot). One pinned deployment at **@9** ("Edit code LINE first + mail footer"). ID/URL only in `.env` (`PHOTORPT_DEPLOYMENT_ID`, `PHOTORPT_EXEC_URL`). `clasp logs` unavailable (use the editor's Executions page).

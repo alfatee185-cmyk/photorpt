@@ -5,7 +5,7 @@ date: 2026-12-12
 session: 08
 topic: day6-outlook-fix-guide
 system: claude-code
-status: done
+status: in-progress
 linked: [2026-12-09-day5-build]
 impl-ref: git:efa9e14
 ---
@@ -73,6 +73,17 @@ Session end: tp asked where to resume. Run 3 (`testSinopec`) was PASS on 9 Dec; 
 
 ---
 
+## Part 2 (same session): device run 4.1–4.4, admin alerts, PDF poll, PDF redesign — WIP, not deployed
+
+- **Device run (12 Dec, live @9):** 4.1 PASS (B `PR-BV5.9-ELE-0001` rejected 11:21 → Rev 1 DRAFT; FYI reject mail SENT). 4.3 done on **C** (`PR-BV5.9-TEL-0001` Rev 1 → COMPLETED 11:26:53), not A. The PDF was built on the server in 44 s (JOBS DONE 11:27:37); completed notices SENT 11:27:50. **4.4 client FAIL:** the screen stayed on "Preparing PDF…".
+- **A cannot be signed:** PTT sign on A (`PR-BV5.10-CIV-0001`) refused twice (`hash_mismatch`, 11:38, 11:39). tp did not edit A in the sheet. Not found yet (see HANDOFF, HIGH). The gviz-based outside recompute is not reliable: it also says C differs, yet C signed fine.
+- **Real user unseen:** a WTL E&I Inspector registered 11 Dec 08:57 and stayed PENDING: `user_pending` goes only to Telegram, which is not set up. Their email looks mistyped (`gmail.con`).
+- Contract day6 **REV 02** (E admin alerts to ADMIN users, F PDF polling) and **REV 03** (G PDF redesign; corrections: QR 72 pt, notes overflow onto extra frame pages).
+- **T46 (back, Notify.gs REV 07):** `notifyAdmins_` from `adminTelegram_`: every ACTIVE ADMIN by LINE first, `mail_quota` LINE only. qa PASS.
+- **T47 (front, ClientPrint.html):** polling during build, off screen and on return. qa FAIL, 1 MED: `render()` must set `cur.done` and clear the timer on READY / FAILED (reopen onto FAILED keeps "Preparing PDF…"). qa LOW: the 6-minute give-up now counts from the end of the 330 s build wait (≈ 11 min). Main to confirm.
+- **T50 (back, Pdf.gs REV 06):** new layout built; not reviewed and never rendered. 16 old day5 layout assertions are stale (T51).
+- **Wind-down** at 80% of the 5-hour budget (12 Dec ~11:57). WIP commit; live stays **@9**.
+
 ## Next Steps
 
 - [ ] tp: resume the one-person run at 4.1 (`testPtt`); on 4.2 / 4.7 mails, check the "If the link does not open…" line (proves @9)
@@ -80,7 +91,9 @@ Session end: tp asked where to resume. Run 3 (`testSinopec`) was PASS on 9 Dec; 
 - [ ] tp: read the guide's Thai wording
 - [ ] Live: does company Outlook keep the backup edit-code mail? (needs a signer who is not a LINE friend)
 - [ ] Phone: `Edit` shows for the vendor after a Reject
-- [ ] Next session: read EVENT_LOG / NOTIFY_LOG rows after 9 Dec 14:41 (tp's 11 Dec testing) — needs the Chrome extension or a paste
+- [x] Read the 11–12 Dec log rows (Chrome extension, gviz `out:html`)
+- [ ] T47 MED fix → qa → T51 (rewrite the day5 layout tests, review T50) → render one PDF → deploy @10
+- [ ] `testHashWhy` diagnostic → find the cause of A's hash_mismatch
 
 ---
 
@@ -91,8 +104,13 @@ Session end: tp asked where to resume. Run 3 (`testSinopec`) was PASS on 9 Dec; 
 
 ---
 
+- #tooling — gviz `tqx=out:html` in tp's logged-in Chrome reads any tab of the live DB (the `out:csv` / `out:json` variants download or are blocked). Use it for session-start log checks.
+
+---
+
 ## Revision History
 
 | Date | Change |
 |------|--------|
 | 2026-12-12 | Initial |
+| 2026-12-12 | Part 2: device run 4.1–4.4, REV 02/03 work, wind-down WIP |

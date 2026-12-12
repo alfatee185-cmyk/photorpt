@@ -1,8 +1,8 @@
 // ═══════════════════════════════════════════════════════
 // FILE    : Pdf.gs
 // PROJECT : PhotoRpt — GAS Backend
-// REV     : 04
-// DATE    : 12/12/2026 10:00
+// REV     : 06
+// DATE    : 12/12/2026 17:00
 // AUTHOR  : tp
 // SUMMARY : The archived A4 PDF (docs/contracts/day5-interface): JOBS rows,
 //           pdfBuild / pdfStatus / pdfGet / pdfEmail, the sweep's part, and
@@ -16,6 +16,9 @@
 // Rev 03 | 09/12/2026 13:00 | qa: no Telegram when the report moved on; the notices after a
 //        |                  | build only use what is left of the run's time
 // Rev 04 | 12/12/2026 10:00 | T40 (day6 B): pdfEmail mail ends with mailFooter_()
+// Rev 05 | 12/12/2026 16:00 | T50 (day6 G): new layout, every page = header band + 6-photo grid + sign-off
+//        |                  | strip + footer; comments / full remarks on the last page; no cover page
+// Rev 06 | 12/12/2026 17:00 | T50: QR 72 pt (2.54 cm) for paper scanning
 // ═══════════════════════════════════════════════════════
 
 var PDF_MAX_TRIES = 3;
@@ -29,7 +32,8 @@ var PDF_INSET = 7.2;             /* fixed padding inside a Slides text box */
 var PDF_EDGE = 41.5;             /* where content starts: text boxes then stay inside the 34 pt margin */
 var PDF_FONT = 'Sarabun';        /* has Thai */
 var PDF_LINE = 1.35;             /* line height / font size */
-var PDF_CONTINUED = '(continued on the last page)';
+var PDF_NAVY = '#1F3A5F', PDF_GREY = '#6B7280', PDF_INK = '#111827', PDF_RULE = '#D1D5DB', PDF_CELL = '#F3F4F6';
+var PDF_BAR_H = 30, PDF_QR = 72, PDF_GUTTER = 8, PDF_STRIP_H = 72, PDF_CAP_H = 34;
 var PDF_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 var PDF_DECISIONS = { SUBMIT: 'Submitted', ACCEPT: 'Accept', ACCEPT_COMMENT: 'Accept with comment', REJECT: 'Reject' };
 var PDF_PARTIES = [['VENDOR', 'Vendor / Subcontractor'], ['SINOPEC', 'Sinopec'], ['PTT', 'PTT / WTL']];
@@ -439,15 +443,31 @@ function pdfGps_(p) {
 
 /* ======================= layout ======================= */
 
-/** Items of a page: {kind: 'text'|'box'|'image', x, y, w, h, ...}. x..h = the visible area. */
+/* Items of a page: {kind: 'text'|'box'|'image', x, y, w, h, ...}. x..h = the visible area. */
+/** Text with a colour. opt: bold, center, color. */
 function textItem_(page, x, y, w, h, text, size, opt) {
   var o = opt || {};
-  page.push({ kind: 'text', x: x, y: y, w: w, h: h, text: String(text), size: size, bold: !!o.bold, center: !!o.center });
+  page.push({ kind: 'text', x: x, y: y, w: w, h: h, text: String(text), size: size, bold: !!o.bold, center: !!o.center,
+    color: o.color || '' });
+}
+
+/** Rectangle. fill = colour or '' (none); line = colour, '' (default grey) or false (no border). */
+function boxItem_(page, x, y, w, h, fill, line) {
+  page.push({ kind: 'box', x: x, y: y, w: w, h: h, fill: fill || '', line: line === undefined ? '' : line });
 }
 
 /** Image kept in its own shape inside the area. optional = leave it out when it cannot be read. */
 function imageItem_(page, x, y, w, h, load, optional) {
   page.push({ kind: 'image', x: x, y: y, w: w, h: h, load: load, optional: !!optional });
+}
+
+/** The loader runs once however many pages use the image. */
+function memo_(load) {
+  var done = false, val = null;
+  return function () {
+    if (!done) { val = load(); done = true; }
+    return val;
+  };
 }
 
 function driveBlob_(fileId) {
@@ -463,139 +483,171 @@ function qrBlob_(url) {
   return Utilities.newBlob(Utilities.base64Decode(data.slice(data.indexOf(',') + 1)), 'image/gif', 'qr.gif');
 }
 
+function textWidth_(s, size) {
+  var w = 0;
+  for (var i = 0; i < s.length; i++) w += charWidth_(s.charAt(i));
+  return w * size;
+}
+
+/** One paragraph in at most maxLines lines; the last one ends with "…" when text is cut. */
+function clipText_(text, size, w, maxLines) {
+  var s = String(text).replace(/\s+/g, ' ').trim(), lines = wrapText_(s, size, w);
+  if (lines.length <= maxLines) return { lines: lines, clipped: false };
+  var out = lines.slice(0, maxLines), last = out[maxLines - 1], room = w * 0.94;
+  while (last && textWidth_(last + '…', size) > room) last = last.slice(0, -1);
+  out[maxLines - 1] = last + '…';
+  return { lines: out, clipped: true };
+}
+
 /**
- * Label + value rows of page 1. cells = [[label, value]] (1 = full width, 2 = two
- * columns). Values are shrunk to at most maxLines. Returns the new y.
+ * Label + value cells in a row at x0. cells = [[label, value]] (1 = full width, 2 = two
+ * columns). Values are shrunk to at most maxLines. o = {size, label, bold}. Returns the new y.
  */
-function fieldRow_(page, y, cw, cells, maxLines) {
-  var col = cw / cells.length, label = 92, size = 9, tallest = size * PDF_LINE;
+function fieldRow_(page, x0, y, cw, cells, maxLines, o) {
+  var op = o || {}, size = op.size || 8, label = op.label || 56, col = cw / cells.length, tallest = size * PDF_LINE;
   cells.forEach(function (cell, k) {
-    var x = PDF_EDGE + k * col, w = col - label - 6;
+    var x = x0 + k * col, w = col - label - 6;
     var f = fitText_(cell[1], size, w, maxLines * size * PDF_LINE), h = f.lines * f.size * PDF_LINE;
-    textItem_(page, x, y, label, size * PDF_LINE, cell[0], size, { bold: true });
-    textItem_(page, x + label, y, w, h, f.text, f.size);
+    textItem_(page, x, y, label, size * PDF_LINE, cell[0], size, { color: PDF_GREY });
+    textItem_(page, x + label, y, w, h, f.text, f.size, { bold: !!op.bold, color: PDF_INK });
     tallest = Math.max(tallest, h);
   });
-  return y + tallest + 3;
+  return y + tallest + 2.5;
 }
 
-/** At most max lines; the rest is announced and kept for the extra page(s). */
-function clipLines_(lines, max, title, full, extra) {
-  if (lines.length <= max) return lines;
-  extra.push({ title: title, text: full });
-  return lines.slice(0, Math.max(0, max - 1)).concat(PDF_CONTINUED);
-}
-
-function signColumn_(page, x, y, w, h, title, g) {
-  page.push({ kind: 'box', x: x, y: y, w: w, h: h });
-  var inner = w - 12, left = x + 6, top = y + 4;
-  textItem_(page, left, top, inner, 13, title, 9, { bold: true, center: true });
-  if (g) imageItem_(page, left, top + 17, inner, 52, driveBlob_(g.sig_file_id));
-  var at = top + 73;
-  [['signer_name', 9], ['signer_position', 8], ['company', 8]].forEach(function (part) {
-    var f = fitText_(g ? cellText_(g[part[0]]) : '-', part[1], inner, 22);
-    textItem_(page, left, at, inner, 22, f.text, f.size, { center: true, bold: part[0] === 'signer_name' });
-    at += 23;
-  });
-  textItem_(page, left, at, inner, 11, g ? pdfDate_(g.signed_at) : '-', 8, { center: true });
-  textItem_(page, left, at + 12, inner, 11, g ? (PDF_DECISIONS[g.decision] || String(g.decision)) : '-', 8, { center: true, bold: true });
-}
-
-/** Page 1. Returns the items; what does not fit is added to extra. */
-function firstPage_(d, pw, bottom, extra) {
-  var page = [], r = d.r, M = PDF_EDGE, cw = pw - 2 * M, qr = 92;
-  if (d.logoLeft) imageItem_(page, M, M, 120, 40, driveBlob_(d.logoLeft), true);
-  if (d.logoRight) imageItem_(page, pw - M - qr - 130, M, 120, 40, driveBlob_(d.logoRight), true);
-  imageItem_(page, pw - M - qr, M, qr, qr, function () { return qrBlob_(d.qrUrl); });
-  textItem_(page, M, M + 46, cw - qr - 8, 22, 'INSPECTION PHOTO REPORT', 16, { bold: true });
-  var no = fitText_('Report No: ' + unq_(r.report_no) + '     Rev: ' + (Number(r.rev) || 0), 11, cw - qr - 8, 28);
-  textItem_(page, M, M + 70, cw - qr - 8, 28, no.text, no.size, { bold: true });
-
-  var y = M + qr + 10;
-  var v = function (s) { return unq_(s) || '-'; };
-  if (d.project) y = fieldRow_(page, y, cw, [['Project', d.project]], 2);
-  var pair = [['RFI No', v(r.rfi_no)]];
-  if (d.contractNo) pair.unshift(['Contract No', d.contractNo]);
-  y = fieldRow_(page, y, cw, pair, 2);
-  y = fieldRow_(page, y, cw, [['Station / KP', v(r.station_kp)], ['Inspection', pdfDate_(r.inspection_at)]], 2);
-  y = fieldRow_(page, y, cw, [['Vendor / Sub', v(r.vendor_name)], ['System / Package', v(r.system_package)]], 3);
-  y = fieldRow_(page, y, cw, [['Discipline', v(r.discipline)], ['Photo count', String(d.photos.length)]], 3);
+/**
+ * The header band and the key/value block, the same on every page.
+ * Returns {items, bottom, remarksFull} (remarksFull = the remarks were cut to one line).
+ */
+function headerItems_(d, pw) {
+  var items = [], r = d.r, M = PDF_EDGE, cw = pw - 2 * M, v = function (s) { return unq_(s) || '-'; };
+  boxItem_(items, 0, 0, pw, PDF_BAR_H, PDF_NAVY, false);
+  textItem_(items, M, 9, 200, 13, 'INSPECTION PHOTO REPORT', 10.5, { bold: true, color: '#FFFFFF' });
+  var right = pw - M;
+  if (d.logoRight) { imageItem_(items, right - 56, 4, 56, 22, d.logoLoad(d.logoRight), true); right -= 62; }
+  if (d.logoLeft) { imageItem_(items, right - 56, 4, 56, 22, d.logoLoad(d.logoLeft), true); right -= 62; }
+  var pw2 = right - 6 - (M + 205);
+  if (d.project && pw2 > 40) {
+    var pj = fitText_(d.project, 8, pw2, 11);
+    textItem_(items, M + 205, 10, pw2, 11, pj.text, pj.size, { color: '#FFFFFF' });
+  }
+  var top = PDF_BAR_H + 8, bw = cw - PDF_QR - 10, col = bw / 2, y = top;
+  imageItem_(items, pw - M - PDF_QR, top, PDF_QR, PDF_QR, d.qrLoad);
+  y = fieldRow_(items, M, y, bw, [['Report No', unq_(r.report_no) + '     Rev ' + (Number(r.rev) || 0)]], 1, { size: 10, bold: true });
+  y = fieldRow_(items, M, y, bw, [['Station / KP', v(r.station_kp)], ['Discipline', v(r.discipline)]], 2);
+  y = fieldRow_(items, M, y, bw, [['Inspection item', v(r.title)]], 2);
+  var rfi = [['RFI No', v(r.rfi_no)], ['Vendor / Sub', v(r.vendor_name)]];
+  y = fieldRow_(items, M, y, bw, rfi, 2);
   var lat = numOrNull_(r.lat), lon = numOrNull_(r.lon);
-  y = fieldRow_(page, y, cw, [['Location', lat === null || lon === null ? '-' : lat.toFixed(6) + ', ' + lon.toFixed(6)]], 1);
-  y = fieldRow_(page, y, cw, [['Inspection item', v(r.title)]], 4);
+  y = fieldRow_(items, M, y, bw, [['Inspection date', pdfDate_(r.inspection_at)],
+    ['Location', lat === null || lon === null ? '-' : lat.toFixed(6) + ', ' + lon.toFixed(6)]], 2);
+  var sys = unq_(r.system_package);
+  if (sys) y = fieldRow_(items, M, y, bw, [['System / Package', sys]], 2);
+  var remarks = unq_(r.remarks), full = false;
+  if (remarks) {
+    var c = clipText_(remarks, 8, bw - 56 - 6, 1);
+    full = c.clipped;
+    y = fieldRow_(items, M, y, bw, [['Remarks', c.lines.join(' ')]], 1);
+  }
+  return { items: items, bottom: Math.max(y, top + PDF_QR) + 4, remarksFull: full ? remarks : '' };
+}
 
-  var line = 9 * PDF_LINE, remarks = v(r.remarks);
-  var shown = clipLines_(wrapText_(remarks, 9, cw - 98), 6, 'Remarks', remarks, extra);
-  textItem_(page, M, y, 92, line, 'Remarks', 9, { bold: true });
-  textItem_(page, M + 92, y, cw - 98, shown.length * line, shown.join('\n'), 9);
-  y += shown.length * line + 10;
+/** One sign-off box. g = the live signature of the party, or undefined. */
+function signBox_(page, d, x, y, w, party, label, g) {
+  boxItem_(page, x, y, w, PDF_STRIP_H, '', PDF_RULE);
+  var inner = w - 10, left = x + 5;
+  textItem_(page, left, y + 3, inner, 10, label, 7, { center: true, color: PDF_GREY });
+  if (!g) {
+    textItem_(page, left, y + 28, inner, 14, '—', 11, { center: true, color: PDF_GREY });
+    return;
+  }
+  if (!d.sig[party]) d.sig[party] = memo_(driveBlob_(g.sig_file_id));
+  imageItem_(page, left, y + 13, inner, 26, d.sig[party]);
+  var name = fitText_(cellText_(g.signer_name), 8, inner, 11);
+  textItem_(page, left, y + 40, inner, 11, name.text, name.size, { center: true, bold: true, color: PDF_INK });
+  var pc = fitText_([cellText_(g.signer_position), cellText_(g.company)].filter(function (s) { return s; }).join(' · ') || '-', 7, inner, 9.5);
+  textItem_(page, left, y + 51, inner, 9.5, pc.text, pc.size, { center: true, color: PDF_GREY });
+  var dd = fitText_(pdfDate_(g.signed_at) + ' · ' + (PDF_DECISIONS[g.decision] || String(g.decision)), 7, inner, 9.5);
+  textItem_(page, left, y + 61, inner, 9.5, dd.text, dd.size, { center: true, color: PDF_INK });
+}
 
-  textItem_(page, M, y, cw, 14, 'SIGN-OFF', 10, { bold: true });
-  y += 17;
-  var col = cw / PDF_PARTIES.length, boxH = 174;
-  PDF_PARTIES.forEach(function (p, k) { signColumn_(page, M + k * col, y, col, boxH, p[1], d.signed[p[0]]); });
-  y += boxH + 8;
+/** The three sign-off boxes of every page. */
+function signStrip_(page, d, pw, y) {
+  var M = PDF_EDGE, gap = 6, w = (pw - 2 * M - 2 * gap) / 3;
+  PDF_PARTIES.forEach(function (p, k) { signBox_(page, d, M + k * (w + gap), y, w, p[0], p[1], d.signed[p[0]]); });
+}
 
-  textItem_(page, M, y, cw, 14, 'Comments', 10, { bold: true });
-  y += 16;
-  var comments = [];
+/** One photo cell: grey cell, the photo fitted inside, number, caption, date and GPS. */
+function photoCell_(page, p, n, x, y, w, h) {
+  var capH = PDF_CAP_H, imgH = h - capH - 3;
+  boxItem_(page, x, y, w, imgH, PDF_CELL, false);
+  imageItem_(page, x + 2, y + 2, w - 4, imgH - 4, driveBlob_(p.file_id));
+  var cy = y + imgH + 3, cap = clipText_(cellText_(p.caption), 8, w - 24, 2);
+  textItem_(page, x, cy, 22, 11, '#' + n, 8, { bold: true, color: PDF_INK });
+  textItem_(page, x + 22, cy, w - 24, 22, cap.lines.join('\n') || ' ', 8, { color: PDF_INK });
+  textItem_(page, x, cy + 22, w, 10, pdfDate_(p.captured_at_device) + ' · ' + pdfGps_(p), 7, { color: PDF_GREY });
+}
+
+/** Comments (and remarks that were cut in the header) as lines {text, bold}. */
+function noteRows_(d, remarksFull, cw) {
+  var rows = [], lines = [];
   PDF_PARTIES.forEach(function (p) {
     var g = d.signed[p[0]];
-    if (g && cellText_(g.comment)) comments.push(p[1] + ' (' + cellText_(g.signer_name) + '): ' + cellText_(g.comment));
+    if (g && cellText_(g.comment)) lines = lines.concat(wrapText_(p[1] + ' — ' + cellText_(g.signer_name) + ': ' + cellText_(g.comment), 8, cw));
   });
-  var text = comments.join('\n') || '-';
-  var room = Math.max(1, Math.floor((bottom - y) / line));
-  var lines = clipLines_(wrapText_(text, 9, cw), room, 'Comments', text, extra);
-  textItem_(page, M, y, cw, lines.length * line, lines.join('\n'), 9);
-  return page;
-}
-
-/** 2 × 3 photos. */
-function photoPages_(photos, pw, bottom) {
-  var pages = [], M = PDF_EDGE, gap = 12, w = (pw - 2 * M - gap) / 2, h = (bottom - M - 2 * gap) / 3;
-  var capH = 34, infoH = 22, imgH = h - capH - infoH - 4;
-  photos.forEach(function (e, n) {
-    var k = n % 6;
-    if (!k) pages.push([]);
-    var page = pages[pages.length - 1], p = e.p;
-    var x = M + (k % 2) * (w + gap), y = M + Math.floor(k / 2) * (h + gap);
-    imageItem_(page, x, y, w, imgH, driveBlob_(p.file_id));
-    var cap = fitText_('#' + (n + 1) + ' ' + cellText_(p.caption), 8.5, w, capH);
-    textItem_(page, x, y + imgH + 3, w, capH, cap.text, cap.size, { bold: true });
-    textItem_(page, x, y + imgH + 3 + capH, w, infoH, pdfDate_(p.captured_at_device) + '\n' + pdfGps_(p), 7.5);
-  });
-  return pages;
-}
-
-/** The pages for text that did not fit on page 1, in full. */
-function extraPages_(extra, pw, bottom) {
-  if (!extra.length) return [];
-  var M = PDF_EDGE, cw = pw - 2 * M, size = 9, line = size * PDF_LINE, lines = [];
-  extra.forEach(function (part) {
-    if (lines.length) lines.push('');
-    lines.push(part.title + ' (full text)');
-    lines = lines.concat(wrapText_(part.text, size, cw));
-  });
-  var per = Math.floor((bottom - M) / line), pages = [];
-  for (var i = 0; i < lines.length; i += per) {
-    var part = lines.slice(i, i + per), page = [];
-    textItem_(page, M, M, cw, part.length * line, part.join('\n') || ' ', size);
-    pages.push(page);
+  if (lines.length) rows.push({ text: 'Comments', bold: true });
+  lines.forEach(function (t) { rows.push({ text: t, bold: false }); });
+  if (remarksFull) {
+    if (rows.length) rows.push({ text: ' ', bold: false });
+    rows.push({ text: 'Remarks', bold: true });
+    wrapText_(remarksFull, 8, cw).forEach(function (t) { rows.push({ text: t, bold: false }); });
   }
-  return pages;
+  return rows;
 }
 
-/** All pages with their footers. */
-function layoutPdf_(d, pw, ph) {
-  var footTop = ph - PDF_EDGE - 10, bottom = footTop - 8, extra = [];
-  var first = firstPage_(d, pw, bottom, extra);
-  var pages = [first].concat(photoPages_(d.photos, pw, bottom), extraPages_(extra, pw, bottom));
-  var no = unq_(d.r.report_no), rev = Number(d.r.rev) || 0, hash = cellText_(d.r.content_hash).slice(0, 12);
-  pages.forEach(function (page, i) {
-    textItem_(page, PDF_EDGE, footTop, pw - 2 * PDF_EDGE, 10,
-      no + ' · Rev ' + rev + ' · Page ' + (i + 1) + '/' + pages.length + ' · ' + hash, 7, { center: true });
+function noteItems_(page, rows, x, y, w) {
+  var lh = 8 * PDF_LINE;
+  rows.forEach(function (row, i) {
+    textItem_(page, x, y + i * lh, w, lh, row.text, 8, { bold: row.bold, color: PDF_INK });
   });
-  return pages;
+}
+
+/**
+ * All pages, each the same frame: header, 2 × 3 photo grid, sign-off strip, footer.
+ * Comments and full remarks sit above the strip on the last page, or on extra pages.
+ */
+function layoutPdf_(d, pw, ph) {
+  var M = PDF_EDGE, cw = pw - 2 * M, footTop = ph - PDF_EDGE - 10, stripTop = footTop - 6 - PDF_STRIP_H;
+  var hdr = headerItems_(d, pw), gridTop = hdr.bottom + 6, gridBottom = stripTop - 6, lh = 8 * PDF_LINE;
+  var cellH = (gridBottom - gridTop - 2 * PDF_GUTTER) / 3, cellW = (cw - PDF_GUTTER) / 2;
+  var n = d.photos.length, count = Math.max(1, Math.ceil(n / 6)), plans = [], i;
+  for (i = 0; i < count; i++) plans.push({ from: i * 6, notes: [] });
+  var rows = noteRows_(d, hdr.remarksFull, cw);
+  if (rows.length) {
+    var onLast = n - (count - 1) * 6, used = Math.ceil(Math.max(0, onLast) / 2);
+    var left = gridBottom - (gridTop + (used ? used * (cellH + PDF_GUTTER) : 0));
+    if (rows.length * lh <= left) {
+      plans[count - 1].notes = rows;
+    } else {
+      var per = Math.max(1, Math.floor((gridBottom - gridTop) / lh));
+      for (i = 0; i < rows.length; i += per) plans.push({ from: n, extra: true, notes: rows.slice(i, i + per) });
+    }
+  }
+  var no = unq_(d.r.report_no), rev = Number(d.r.rev) || 0, hash = cellText_(d.r.content_hash).slice(0, 12);
+  return plans.map(function (plan, pi) {
+    var page = pi === 0 ? hdr.items : headerItems_(d, pw).items, k;
+    for (k = 0; k < 6 && plan.from + k < n; k++) {
+      var x = M + (k % 2) * (cellW + PDF_GUTTER), y = gridTop + Math.floor(k / 2) * (cellH + PDF_GUTTER);
+      photoCell_(page, d.photos[plan.from + k].p, plan.from + k + 1, x, y, cellW, cellH);
+    }
+    if (plan.notes.length) {
+      noteItems_(page, plan.notes, M, plan.extra ? gridTop : gridBottom - plan.notes.length * lh, cw);
+    }
+    signStrip_(page, d, pw, stripTop);
+    textItem_(page, M, footTop, cw, 10, no + ' · Rev ' + rev + ' · Page ' + (pi + 1) + '/' + plans.length + ' · ' + hash, 7,
+      { center: true, color: PDF_GREY });
+    return page;
+  });
 }
 
 /** What the page shows: live signatures only (newest per party). */
@@ -605,7 +657,9 @@ function pdfData_(r, photos) {
     if (isLiveSig_(e.g, rev) && e.g.decision !== 'REJECT') signed[String(e.g.party)] = e.g;
   });
   reqProp_('EXEC_URL');
-  return { r: r, photos: photos, signed: signed, qrUrl: qrUrl_(r), project: cfg_('pdf_project'),
+  var url = qrUrl_(r), logos = {};
+  return { r: r, photos: photos, signed: signed, qrUrl: url, sig: {}, qrLoad: memo_(function () { return qrBlob_(url); }),
+    logoLoad: function (id) { return logos[id] || (logos[id] = memo_(driveBlob_(id))); }, project: cfg_('pdf_project'),
     contractNo: cfg_('pdf_contract_no'), logoLeft: cfg_('pdf_logo_left'), logoRight: cfg_('pdf_logo_right') };
 }
 
@@ -615,16 +669,21 @@ function drawText_(slide, it) {
   var box = slide.insertTextBox(it.text || ' ', it.x - PDF_INSET, it.y - PDF_INSET, it.w + 2 * PDF_INSET, it.h + 2 * PDF_INSET);
   box.setContentAlignment(SlidesApp.ContentAlignment.TOP);
   var t = box.getText();
-  t.getTextStyle().setFontFamily(PDF_FONT).setFontSize(it.size).setBold(it.bold).setForegroundColor('#000000');
+  t.getTextStyle().setFontFamily(PDF_FONT).setFontSize(it.size).setBold(it.bold).setForegroundColor(it.color || '#000000');
   t.getParagraphStyle().setLineSpacing(100).setSpaceAbove(0).setSpaceBelow(0)
     .setParagraphAlignment(it.center ? SlidesApp.ParagraphAlignment.CENTER : SlidesApp.ParagraphAlignment.START);
 }
 
 function drawBox_(slide, it) {
   var s = slide.insertShape(SlidesApp.ShapeType.RECTANGLE, it.x, it.y, it.w, it.h);
-  s.getFill().setTransparent();
-  s.getBorder().setWeight(0.75);
-  s.getBorder().getLineFill().setSolidFill('#888888');
+  if (it.fill) s.getFill().setSolidFill(it.fill);
+  else s.getFill().setTransparent();
+  if (it.line === false) {
+    s.getBorder().setTransparent();
+  } else {
+    s.getBorder().setWeight(0.75);
+    s.getBorder().getLineFill().setSolidFill(it.line || '#888888');
+  }
 }
 
 /** Fitted without cropping or stretching, centred in the area. */

@@ -813,7 +813,7 @@ section('flush: mail quota', function () {
   w.net.quota = 10;
   w.flush(rep);
   var mails = w.nlog(rep).filter(function (x) { return x.channel === 'email'; });
-  check('quota 10 -> mail QUOTA_DEFERRED, no attempt used; LINE still goes', !w.mail.length && w.line.length === 2 && mails.every(function (x) { return x.status === 'QUOTA_DEFERRED' && Number(x.attempts) === 0; }), J(mails.map(function (x) { return [x.status, x.attempts]; })));
+  check('quota 10 -> mail QUOTA_DEFERRED, no attempt used; LINE still goes (day 6 E: plus the admin alert by LINE)', !w.mail.length && w.line.filter(function (m) { return m.to !== w.admin.row.line_user_id; }).length === 2 && mails.every(function (x) { return x.status === 'QUOTA_DEFERRED' && Number(x.attempts) === 0; }), J(mails.map(function (x) { return [x.status, x.attempts]; })));
   check('one Telegram admin notice', w.tg.length === 1, J(w.tg));
   w.sweep(); w.sweep();
   check('sweeps keep deferring: no attempt used, no second Telegram the same day', !w.mail.length && w.nlog(rep).filter(function (x) { return x.channel === 'email'; }).every(function (x) { return x.status === 'QUOTA_DEFERRED' && Number(x.attempts) === 0; }) && w.tg.length === 1, J([w.tg.length]));

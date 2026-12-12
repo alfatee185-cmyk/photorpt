@@ -97,3 +97,10 @@ Contract: `docs/contracts/day6-interface.md` REV 01.
 | T42 | front | 1-page quick guide, Thai (contract D) | docs/guide/quick-guide-v0.1.md | [x] qa PASS (Thai not read by a native reader yet) |
 | T43 | qa | Tests from the contract; review T40–T42 | tests/*, docs/qa/* | [x] 56 backend + 27 client; PASS T40, T41, T42 |
 | T44 | main | Push, pinned deploy @9, ping | — | [x] deployed @9, ping + 28 live checks OK |
+| T45 | main | Contract REV 02 (E admin alerts to ADMIN users, F PDF poll) | docs/contracts/day6-interface.md, tasks.md | [x] |
+| T46 | back | E: adminTelegram_ also notifies ADMIN users (LINE first) | src/*.gs | [x] qa PASS (offline), not deployed |
+| T47 | front | F: PDF state polled while building, after reopen and on return | src/ClientPrint.html | [~] qa FAIL 1 MED: render() must set cur.done on READY/FAILED |
+| T48 | qa | Tests for E, F; review T46, T47 | tests/* | [x] day6 backend 83, client 69 (1 FAIL = T47 MED) |
+| T49 | main | Push, pinned deploy @10, ping | — | [ ] held: wind-down at 80%; needs T47 fix + T51 |
+| T50 | back | G: PDF redesign — header + sign-off strip on every page, 6 photos per page, no cover page | src/Pdf.gs | [~] built (REV 06, QR 72 pt), not reviewed, not rendered |
+| T51 | qa | Tests for G; review T50 | tests/* | [ ] 16 stale day5 layout assertions to rewrite |

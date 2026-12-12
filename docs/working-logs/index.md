@@ -16,4 +16,4 @@ One file per topic, updated in place across sessions. Template: [_template.md](_
 | 2026-12-09 | Day 5: contract, notices, PDF, print view | [2026-12-09-day5-build.md](2026-12-09-day5-build.md) | live @8 (now @9), qa PASS offline; device run S1–3.8 PASS, resume at 4.1 |
 | 2026-12-09 | Day 5 backend: outbox, watchers, sweep, PDF | [2026-12-09-day5-backend.md](2026-12-09-day5-backend.md) | live @7, qa PASS offline; live checks in HANDOFF |
 | 2026-12-09 | Day 5 client: PDF buttons, print view, Watchers | [2026-12-09-day5-client.md](2026-12-09-day5-client.md) | live @7, qa PASS offline; device checks in HANDOFF |
-| 2026-12-12 | Day 6: edit code by LINE first, email link footer, quick guide | [2026-12-12-day6-outlook-fix-guide.md](2026-12-12-day6-outlook-fix-guide.md) | live @9, qa PASS offline; phone + Outlook checks in HANDOFF |
+| 2026-12-12 | Day 6: edit code by LINE first, email link footer, quick guide | [2026-12-12-day6-outlook-fix-guide.md](2026-12-12-day6-outlook-fix-guide.md) | in progress: @9 live; WIP (admin alerts, PDF poll, PDF redesign) not deployed; A hash_mismatch open |

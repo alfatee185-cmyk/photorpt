@@ -1,8 +1,8 @@
 <!--
   FILE    : ClientPrint.html
   PROJECT : PhotoRpt — HtmlService client
-  REV     : 02
-  DATE    : 09/12/2026 15:00
+  REV     : 03
+  DATE    : 12/12/2026 12:00
   AUTHOR  : tp
   SUMMARY : PdfBox = the PDF block on the report detail (build, wait, download,
             email). PrintView = the A4 print view of a report, same page order as
@@ -11,6 +11,7 @@
   REVISION HISTORY:
   Rev 01 | 09/12/2026 10:00 | Initial creation (T32)
   Rev 02 | 09/12/2026 15:00 | T35: no upload bar in the print view
+  Rev 03 | 12/12/2026 12:00 | T47: pdfStatus keeps polling while pdfBuild runs; timer kept off screen; poll on render and visibilitychange (day6 F)
 -->
 <style>
   @page { size: A4; margin: 12mm; }
@@ -117,7 +118,7 @@ var PdfBox = (function () {
     }
     s = status();
     ready = s === 'READY';
-    waiting = !ready && (s !== 'FAILED' || building[key(cur)]);
+    waiting = !ready && (s !== 'FAILED' || (building[key(cur)] && !cur.done));
     if (waiting) text = cur.gaveUp ? 'The PDF is not ready yet. It will be sent by email.' : 'Preparing PDF…';
     else if (s === 'FAILED') text = 'The PDF could not be made.';
     el('rd-pdf').hidden = false;
@@ -145,6 +146,8 @@ var PdfBox = (function () {
   }
 
   function take(pdf) {
+    /* the first READY / FAILED from pdfBuild or pdfStatus wins */
+    if (cur.done) return;
     cur.report.pdf = pdf;
     /* reportGet answers this for the status it saw; a later FAILED needs it too */
     if (pdf.status === 'FAILED' && cur.report.can) cur.report.can.pdf_retry = (App.user() || {}).role === 'ADMIN';
@@ -152,6 +155,7 @@ var PdfBox = (function () {
       clearTimeout(cur.timer);
       cur.timer = null;
       cur.gaveUp = false;
+      cur.done = true;
     } else {
       poll();
     }
@@ -161,7 +165,11 @@ var PdfBox = (function () {
     var mine = cur;
     if (!mine) return;
     mine.timer = null;
-    if (!onScreen()) return;
+    if (!onScreen()) {
+      /* no server call off screen; keep the timer, render() polls again when the report is shown */
+      mine.timer = setTimeout(tick, POLL_MS);
+      return;
+    }
     if (Date.now() >= mine.until) {
       mine.gaveUp = true;
       paint();
@@ -187,10 +195,13 @@ var PdfBox = (function () {
     var k = key(mine);
     mine.asked = true;
     mine.gaveUp = false;
+    mine.done = false;
     mine.until = 0;
     clearTimeout(mine.timer);
     mine.timer = null;
     building[k] = true;
+    /* pdfBuild can take minutes and its answer can be lost: keep asking pdfStatus meanwhile */
+    poll();
     paint();
     rpc('pdfBuild', { report_id: mine.id }, function (res) {
       delete building[k];
@@ -205,14 +216,28 @@ var PdfBox = (function () {
     }, { timeoutMs: BUILD_MS, silent: true });
   }
 
+  /* poll again at once (report shown again, LINE back in front) */
+  function refresh() {
+    if (!cur || cur.done || !onScreen()) return;
+    if ((status() === 'READY' || status() === 'FAILED') && !building[key(cur)]) return;
+    clearTimeout(cur.timer);
+    cur.timer = null;
+    cur.gaveUp = false;
+    cur.until = Date.now() + POLL_FOR_MS;
+    tick();
+    paint();
+  }
+
   /* called by Sign on every render of the report */
   function render(r) {
     var s;
+    var same;
     if (!r || r.status !== 'COMPLETED' || !r.pdf) {
       drop();
       paint();
       return;
     }
+    same = !!cur && cur.id === r.report_id && cur.rev === r.rev;
     if (!cur || cur.id !== r.report_id || cur.rev !== r.rev) {
       drop();
       cur = {
@@ -222,8 +247,9 @@ var PdfBox = (function () {
     }
     cur.report = r;
     s = status();
-    if (!building[key(cur)] && s !== 'READY' && s !== 'FAILED') {
-      if (s === 'PENDING' && !cur.asked) { build(); return; }
+    if ((s !== 'READY' && s !== 'FAILED') || building[key(cur)]) {
+      if (!building[key(cur)] && s === 'PENDING' && !cur.asked) { build(); return; }
+      if (same) { refresh(); return; }
       poll();
     }
     paint();
@@ -295,6 +321,10 @@ var PdfBox = (function () {
       paint();
     }, { timeoutMs: MAIL_MS, silent: true });
   }
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible') refresh();
+  });
 
   window.addEventListener('load', function () {
     el('rd-pdf-get').onclick = download;

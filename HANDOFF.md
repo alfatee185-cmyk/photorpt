@@ -4,6 +4,13 @@ Items are removed once resolved (history lives in `docs/working-logs/`). Current
 
 ## Needs Implementation — team
 
+**WIP from session 08 wind-down (not deployed; live = @9).** Order:
+- [ ] T47 MED (front): in `ClientPrint.html` `render()`, on READY / FAILED set `cur.done = true` and clear the timer, as `take()` does. Failing check: "reopening onto FAILED shows it; no endless polling" (`verify_day6_client.py`). Main: confirm the qa LOW (give-up ≈ 11 min after a lost build answer).
+- [ ] T51 (qa): rewrite the 16 stale PDF layout assertions in `verify_day5_backend.js` for the new layout (contract day6 REV 03 G + corrections), review T50 (`Pdf.gs` REV 06).
+- [ ] Main: render one PDF with the new layout (ADMIN [Try again] on C, or a new completion) and show tp before deploying.
+- [ ] Main: deploy @10 (T46 PASS + T47 + T50), ping, live checks.
+- [ ] back: editor-only `testHashWhy(reportNo)` (see Needs Verification, HIGH).
+
 Thu 10 build (contract `docs/contracts/day5-interface.md` REV 03) is done and **live @8** (9 Dec 11:14, + upload bar and test switch), qa PASS offline. Next for the team: Fri 11 (device matrix, Android first, fixes, quick guide, rich menu).
 - [ ] **Before the pilot:** tp runs `testEnd()`, test reports voided, `TestTools.gs` and its test sections in `verify_day5_backend.js` removed.
 - [ ] qa LOW: with the A4 file missing or not A4, every completion uses up 3 tries and tells people "PDF not ready" (ADMIN [Try again] fixes it).
@@ -30,7 +37,7 @@ Thu 10 build (contract `docs/contracts/day5-interface.md` REV 03) is done and **
 
 ### Day 5 device gate (log day5-build) — runSetup done 9 Dec 10:35
 
-- [ ] **Resume tomorrow at step 4.1**. Run `testPtt` first, then close and reopen the app. S1–3.8 passed on 9 Dec. The edit-code steps used report C `PR-BV5.9-TEL-0001`; void C in Run 6 along with A, B and `QA draft`. A has Rev 0, so its PDF is `_R0`, not `_R1`. Run 7 `testEnd` is required.
+- [ ] **One-person run: 4.1 PASS 12 Dec 11:21; 4.3 done on C (not A) 11:26, server PDF in 44 s; 4.4 client FAIL (stuck on "Preparing PDF…", fix = T47).** Next: 4.2 footer line seen? then 4.5–4.13 on C (reopen C, Download PDF should show). Run `testPtt` first, then close and reopen the app. S1–3.8 passed on 9 Dec. The edit-code steps used report C `PR-BV5.9-TEL-0001`; void C in Run 6 along with A, B and `QA draft`. A has Rev 0, so its PDF is `_R0`, not `_R1`. Run 7 `testEnd` is required.
 - [ ] tp: `docs/qa/day5-device-checklist.md` = one ordered one-person run of Day 4 + Day 5 with the test switch (copy in ~/Downloads). Also: the upload bar inside LINE with the keyboard open. Live only: real PDF look (Thai text, photo shape), 24 photos under 2 min, QR scan from paper, LINE + email with the PDF attached, saving the PDF on PC and in LINE, print from the Apps Script page, the trigger running.
 
 ### Day 4 device gate (log day4-build)
@@ -45,6 +52,10 @@ Thu 10 build (contract `docs/contracts/day5-interface.md` REV 03) is done and **
 - [ ] Live: only one photos/ and one thumbs/ folder per report; two uploads at once; speed of a full reportGet and of 6 thumbs. Upload itself is about 3 s.
 - [ ] One "server error" seen by tp between Parts A and C, cause unknown. If it comes back: what was tapped, was the phone online, any Failed row in Executions?
 - [ ] Before the pilot: real signer picking (E5), Android (Part G).
+
+- [ ] **Real user waiting since 11 Dec 08:57:** a WTL E&I Inspector registered (PENDING). No admin was told (Telegram not set up → SKIPPED_NO_CONFIG). Their email ends in `gmail.con` (typo?). tp: `testAdmin` → Users → fix the email → approve or reject. Consider setting the Telegram props, or another admin notice, before the pilot.
+
+- [ ] **HIGH — report A can't be signed (hash_mismatch), cause not found.** `PR-BV5.10-CIV-0001` (Rev 0, PENDING_PTT): PTT sign refused 12 Dec 11:38 and 11:39 with "no longer matches what was signed". tp did NOT edit A in the sheet after 9 Dec. Stored content_hash = the hash of the Vendor submit and the Sinopec accept (9 Dec 14:35, `7b93a2e9…`), so it matched then and something changed after. 7 live photos, all received before submit. Recomputing from outside (gviz) is not reliable: it also shows "different" for C, which PTT signed fine at 11:26. Next: back writes an editor-only `testHashWhy(reportNo)` in TestTools.gs that prints, per hashed field and photo, the type (Date / number / string) and length of the value as `getValues` returns it, plus the computed vs stored hash. Suspect a cell that Sheets turned into a Date / number after 9 Dec. Pilot blocker until explained. Also a product gap: "Contact the admin" has no admin tool behind it.
 
 ## Needs Decision — tp
 

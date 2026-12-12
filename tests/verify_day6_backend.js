@@ -213,3 +213,110 @@ section('static: src checks', function () {
   check('SKIPPED_LINE_SENT is written in Notify.gs', notify.indexOf('SKIPPED_LINE_SENT') !== -1);
   check('Pdf.gs mail goes through the footer (mailFooter_ used)', /mailFooter_/.test(pdf) || /sendMail_|outboxMail_/.test(pdf.replace(/MailApp\.sendEmail/g, '')), 'Pdf.gs calls MailApp.sendEmail directly');
 });
+
+/* ================================================================= */
+/* REV 02 E: every admin alert also reaches the ADMIN users */
+
+function adminWorld() {
+  var w = world5();
+  w.a2 = w.addUser('ADMIN', 'ACTIVE', { company_id: 'C_CT', full_name: 'Second Admin', line_user_id: 'U_ADM2' });
+  w.aPend = w.addUser('ADMIN', 'PENDING', { company_id: 'C_CT', full_name: 'Pending Admin', line_user_id: 'U_ADMP' });
+  w.aDis = w.addUser('ADMIN', 'DISABLED', { company_id: 'C_CT', full_name: 'Disabled Admin', line_user_id: 'U_ADMD' });
+  w.aDel = w.addUser('ADMIN', 'ACTIVE', { company_id: 'C_CT', full_name: 'Deleted Admin', line_user_id: 'U_ADMX', deleted: 'TRUE' });
+  w.mail.length = 0; w.line.length = 0;
+  return w;
+}
+function lineTo(w) { return w.line.map(function (m) { return m.to; }).sort(); }
+
+section('E: admin alerts reach ADMIN users', function () {
+  var w = adminWorld(), m0 = w.mark();
+  w.g.adminTelegram_('user_pending', 'PhotoRpt: new user waiting for approval\nZed');
+  var want = [w.admin.row.line_user_id, 'U_ADM2'].sort();
+  check('LINE goes to every ACTIVE, not-deleted ADMIN and to nobody else', J(lineTo(w)) === J(want), J(lineTo(w)));
+  check('the text is the alert text, link = EXEC_URL, no footer on LINE', w.line.every(function (m) { return m.text.indexOf('new user waiting for approval') !== -1 && m.text.indexOf('SECRETDEPLOY') !== -1 && m.text.indexOf('does not open') === -1; }), w.line[0] && w.line[0].text);
+  check('LINE worked -> no mail at all (line_first)', w.mail.length === 0, J(w.mail.map(function (x) { return x.to; })));
+  var rows = w.since(m0).filter(function (x) { return x.event === 'user_pending'; });
+  check('NOTIFY_LOG: the telegram row stays (SKIPPED_NO_CONFIG) + per admin line SENT and email SKIPPED_LINE_SENT',
+    chan(rows, 'telegram').length === 1 && chan(rows, 'telegram')[0].status === 'SKIPPED_NO_CONFIG' && chan(rows, 'line').length === 2 && chan(rows, 'line').every(function (x) { return x.status === 'SENT'; }) &&
+    chan(rows, 'email').length === 2 && chan(rows, 'email').every(function (x) { return x.status === 'SKIPPED_LINE_SENT'; }), J(stat(rows)));
+  check('non-ADMIN, PENDING, DISABLED and deleted users get nothing (no row)', rows.every(function (x) { return x.channel === 'telegram' || [w.admin.id, w.a2.id].indexOf(String(x.recipient)) !== -1; }), J(rows.map(function (x) { return x.recipient; })));
+  check('a vendor / signer is never a recipient', [w.vA, w.ct, w.ct2, w.ow].every(function (u) { return lineTo(w).indexOf(u.row.line_user_id) === -1; }));
+
+  /* LINE fails -> mail, with the footer */
+  w = adminWorld(); w.net.lineCode = 500;
+  w.g.adminTelegram_('admin_alert', 'PhotoRpt: something broke');
+  check('LINE fails -> each ADMIN gets the mail, subject "[PhotoRpt] Admin: admin_alert"', w.mail.length === 2 && w.mail.every(function (x) { return x.subject === '[PhotoRpt] Admin: admin_alert' && x.body.indexOf('something broke') !== -1 && [w.admin.row.email, w.a2.row.email].indexOf(x.to) !== -1; }), J(w.mail.map(function (x) { return [x.to, x.subject]; })));
+  check('... and the mail ends with the footer', w.mail.every(function (x) { return endsWith(x.body, FOOTER); }));
+  w = adminWorld();
+  w.set4('USERS', 'user_id', w.a2.id, 'line_friend', 'FALSE');
+  w.g.adminTelegram_('pdf_failed', 'PhotoRpt: the PDF of report X could not be made.');
+  check('an ADMIN who is not a LINE friend gets the mail, the other gets LINE only', w.mail.length === 1 && w.mail[0].to === w.a2.row.email && J(lineTo(w)) === J([w.admin.row.line_user_id]), J([w.mail.length, lineTo(w)]));
+  w = adminWorld(); w.set4('USERS', 'user_id', w.a2.id, 'email', '');  w.net.lineCode = 500;
+  w.g.adminTelegram_('admin_alert', 'x');
+  check('an ADMIN without an email address and a failing LINE: no mail to them, no throw', w.mail.length === 1 && w.mail[0].to === w.admin.row.email);
+
+  /* telegram still sent when configured */
+  w = adminWorld(); w.props.TELEGRAM_BOT_TOKEN = 't'; w.props.TELEGRAM_ADMIN_CHAT_ID = 'c';
+  w.g.adminTelegram_('admin_alert', 'tg text');
+  check('Telegram still sent when configured, and the admins also get it', w.tg.length === 1 && w.tg[0] === 'tg text' && w.line.length === 2, J([w.tg, w.line.length]));
+  w.net.lineCode = 500; w.g.adminTelegram_('admin_alert', 'tg text 2');
+  check('Telegram text has no footer', w.tg.every(function (t) { return t.indexOf('does not open') === -1; }));
+
+  /* mail_quota: LINE only */
+  w = adminWorld(); w.net.lineCode = 500;
+  w.g.adminTelegram_('mail_quota', 'PhotoRpt: the daily email quota is nearly used up. Mails wait and are sent later.');
+  check('mail_quota with LINE failing: still no mail', w.mail.length === 0, J(w.mail.map(function (x) { return x.subject; })));
+  var mq = logOf(w, 'mail_quota');
+  check('mail_quota: no email row is SENT', mq.filter(function (x) { return x.channel === 'email' && x.status === 'SENT'; }).length === 0, J(stat(mq)));
+  w = adminWorld();
+  w.g.adminTelegram_('mail_quota', 'PhotoRpt: quota');
+  check('mail_quota with LINE working: LINE to both ADMINs, no mail', w.line.length === 2 && w.mail.length === 0, J([w.line.length, w.mail.length]));
+  w = adminWorld(); w.net.quota = 3;
+  w.g.adminTelegram_('mail_quota', 'PhotoRpt: quota'); w.set4('USERS', 'user_id', w.admin.id, 'line_friend', 'FALSE');
+  w.g.adminTelegram_('mail_quota', 'PhotoRpt: quota again');
+  check('mail_quota to a non-friend ADMIN: skipped, still no mail', w.mail.length === 0);
+
+  /* no ADMIN at all */
+  w = world5(); ['USERS'].forEach(function () { w.set4('USERS', 'user_id', w.admin.id, 'role', 'VENDOR'); });
+  w.mail.length = 0; w.line.length = 0; var m1 = w.mark(), threw = null;
+  try { w.g.adminTelegram_('user_pending', 'nobody to tell'); } catch (e) { threw = e; }
+  var rr = w.since(m1);
+  check('no ADMIN user -> Telegram row only, nothing sent, no throw', !threw && rr.length === 1 && rr[0].channel === 'telegram' && !w.line.length && !w.mail.length, J([threw && threw.message, stat(rr)]));
+
+  /* never throws */
+  w = breakable(adminWorld()); var t2 = null;
+  try { failing(w, 'USERS', 'all', function () { w.g.adminTelegram_('user_pending', 'x'); }); } catch (e) { t2 = e; }
+  check('USERS unreadable -> adminTelegram_ does not throw', !t2, t2 && t2.message);
+  w = breakable(adminWorld()); t2 = null;
+  try { failing(w, 'NOTIFY_LOG', 'all', function () { w.g.adminTelegram_('user_pending', 'x'); }); } catch (e) { t2 = e; }
+  check('NOTIFY_LOG unwritable -> adminTelegram_ does not throw', !t2, t2 && t2.message);
+  w = adminWorld(); w.net.lineCode = 'throw'; w.net.mailFail = true; t2 = null;
+  try { w.g.adminTelegram_('user_pending', 'x'); } catch (e) { t2 = e; }
+  check('LINE throws and mail fails -> does not throw', !t2, t2 && t2.message);
+  w = adminWorld(); w.props.TELEGRAM_BOT_TOKEN = 't'; w.props.TELEGRAM_ADMIN_CHAT_ID = 'c';
+  var realFetch = w.g.UrlFetchApp.fetch; t2 = null;
+  w.g.UrlFetchApp.fetch = function (u, o) { if (/telegram/.test(u)) throw new Error('boom ' + u); return realFetch(u, o); };
+  try { w.g.adminTelegram_('user_pending', 'x'); } catch (e) { t2 = e; }
+  check('Telegram throws -> no throw, admins still told', !t2 && w.line.length === 2, t2 && t2.message);
+
+  /* not under a lock needed / not held */
+  w = adminWorld(); w.g.adminTelegram_('admin_alert', 'x');
+  check('no lock held while sending', w.sent.every(function (x) { return !x.lock; }));
+});
+
+section('E: the real callers', function () {
+  /* user_pending: a NEW user registers */
+  var w = adminWorld();
+  var nu = w.addUser('VENDOR', 'NEW', { company_id: '', full_name: '', email: '' });
+  w.tick();
+  var r = w.rpc('userRegister', nu.token, { full_name: 'Real Newcomer', position: 'Inspector', party: 'VENDOR', company_id: 'C_VA', email: 'new@x.test', phone: '0812345678' });
+  check('register works', r.ok, J(r));
+  check('registering a new user tells the ADMINs by LINE (user_pending), no mail', r.ok && J(lineTo(w).filter(function (x) { return x === w.admin.row.line_user_id || x === 'U_ADM2'; }).sort()) === J([w.admin.row.line_user_id, 'U_ADM2'].sort()) && w.line.every(function (m) { return m.text.indexOf('Real Newcomer') !== -1; }) && !w.mail.length, J([lineTo(w), w.mail.length]));
+  check('the alert holds no secret: no session token, no phone', JSON.stringify(w.line.map(function (m) { return m.text; })).indexOf(nu.token) === -1);
+  var rows = logOf(w, 'user_pending');
+  check('NOTIFY_LOG user_pending rows: telegram + 2 line + 2 email-skipped', rows.length === 5, J(stat(rows)));
+  /* editing the registration later is not a new alert */
+  var n = w.line.length; w.tick(61000);
+  w.rpc('userRegister', nu.token, { full_name: 'Real Newcomer', position: 'Chief', party: 'VENDOR', company_id: 'C_VA', email: 'new@x.test', phone: '0812345678' });
+  check('re-registering (PENDING edit) sends no new alert', w.line.length === n);
+});

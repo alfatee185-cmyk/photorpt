@@ -1,8 +1,8 @@
 // ═══════════════════════════════════════════════════════
 // FILE    : Notify.gs
 // PROJECT : PhotoRpt — GAS Backend
-// REV     : 06
-// DATE    : 12/12/2026 10:00
+// REV     : 07
+// DATE    : 12/12/2026 14:00
 // AUTHOR  : tp
 // SUMMARY : Admin alerts over the Telegram Bot API; user notices by LINE push
 //           + email (notifyUser_). Every attempt (sent,
@@ -22,6 +22,8 @@
 //        |                  | EVENT_LOG notice_lost
 // Rev 06 | 12/12/2026 10:00 | T40 (day6 A, B): notifyUser_ opt.line_first (mail only when LINE did not
 //        |                  | send; SKIPPED_LINE_SENT row), opt.by result; mailFooter_() on every mail
+// Rev 07 | 12/12/2026 14:00 | T46 (day6 E): adminTelegram_ also notifies every ACTIVE ADMIN (line_first);
+//        |                  | mail_quota by LINE only (opt.line_only)
 // ═══════════════════════════════════════════════════════
 
 var NOTIFY_TAIL = 3000;              /* rows of NOTIFY_LOG the outbox looks at */
@@ -56,6 +58,24 @@ function adminTelegram_(event, text) {
     lastError = (e && e.name) || 'Error';
   }
   logNotify_('telegram', 'admin', event, text, status, lastError);
+  notifyAdmins_(event, text);
+}
+
+/**
+ * Every ACTIVE, non-deleted ADMIN user gets the alert: LINE first, mail when LINE
+ * fails. mail_quota is LINE only (a mail would use the quota it warns about).
+ * Never throws.
+ */
+function notifyAdmins_(event, text) {
+  try {
+    var users = usersById_();
+    for (var id in users) {
+      if (!users.hasOwnProperty(id) || !isCandidate_(users[id], 'ADMIN')) continue;
+      notifyUser_(users[id], event, 'Admin: ' + event, text, { line_first: true, line_only: event === 'mail_quota' });
+    }
+  } catch (e) {
+    console.error('notifyAdmins_ failed: ' + event + ' ' + (e && e.name));
+  }
 }
 
 /**
@@ -68,6 +88,7 @@ function adminTelegram_(event, text) {
  * opt.line_first: LINE first; when it is SENT no email goes out and the email
  * row is SKIPPED_LINE_SENT (only for a user with an address). opt.by (set by
  * this function when given): 'line' | 'email' = the channel that got through.
+ * opt.line_only: no email at all (no row).
  */
 function notifyUser_(user, event, subject, text, opt) {
   var sent = false;
@@ -81,7 +102,7 @@ function notifyUser_(user, event, subject, text, opt) {
     if (lineSent) o.by = 'line';
     logNotify_('line', user.user_id, event, kept, res.status, res.error);
     var to = unq_(user.email);
-    if (to) {
+    if (to && !o.line_only) {
       if (o.line_first && lineSent) {
         res = { status: 'SKIPPED_LINE_SENT', error: '' };
       } else {
