@@ -1,8 +1,8 @@
 // ═══════════════════════════════════════════════════════
 // FILE    : Notify.gs
 // PROJECT : PhotoRpt — GAS Backend
-// REV     : 07
-// DATE    : 12/12/2026 14:00
+// REV     : 08
+// DATE    : 12/12/2026 19:00
 // AUTHOR  : tp
 // SUMMARY : Admin alerts over the Telegram Bot API; user notices by LINE push
 //           + email (notifyUser_). Every attempt (sent,
@@ -24,6 +24,8 @@
 //        |                  | send; SKIPPED_LINE_SENT row), opt.by result; mailFooter_() on every mail
 // Rev 07 | 12/12/2026 14:00 | T46 (day6 E): adminTelegram_ also notifies every ACTIVE ADMIN (line_first);
 //        |                  | mail_quota by LINE only (opt.line_only)
+// Rev 08 | 12/12/2026 19:00 | T54 (day7 A, C): LINE bodies link with openExternalBrowser=1
+//        |                  | (externalLink_); new mailFooter_() text
 // ═══════════════════════════════════════════════════════
 
 var NOTIFY_TAIL = 3000;              /* rows of NOTIFY_LOG the outbox looks at */
@@ -89,6 +91,7 @@ function notifyAdmins_(event, text) {
  * row is SKIPPED_LINE_SENT (only for a user with an address). opt.by (set by
  * this function when given): 'line' | 'email' = the channel that got through.
  * opt.line_only: no email at all (no row).
+ * The LINE body's link opens the phone's browser; the mail link is left as it is.
  */
 function notifyUser_(user, event, subject, text, opt) {
   var sent = false;
@@ -96,7 +99,7 @@ function notifyUser_(user, event, subject, text, opt) {
     var o = opt || {}, kept = o.log_text === undefined ? text : o.log_text;
     var link = o.link || prop_('EXEC_URL');
     var body = String(text) + (link ? '\n' + link : '');
-    var res = linePush_(user, body);
+    var res = linePush_(user, String(text) + (link ? '\n' + externalLink_(link) : ''));
     var lineSent = res.status === 'SENT';
     sent = lineSent;
     if (lineSent) o.by = 'line';
@@ -140,9 +143,16 @@ function linePush_(user, body, retryKey) {
   }
 }
 
+/** The link as sent in LINE: LINE then opens it in the phone's own browser. '' stays ''. */
+function externalLink_(url) {
+  var u = String(url || '');
+  if (!u || /[?&]openExternalBrowser=1(&|$)/.test(u)) return u;
+  return u + (u.indexOf('?') === -1 ? '?' : '&') + 'openExternalBrowser=1';
+}
+
 /** The last lines of every email (not LINE, not Telegram). */
 function mailFooter_() {
-  return 'If the link does not open when you tap it: open PhotoRpt in LINE (official account 5tp.photo-rpt), then To sign, or copy the link into Safari / Chrome.';
+  return 'If the link does not open when you tap it: copy the link into Safari or Chrome, or open PhotoRpt there and tap To sign.';
 }
 
 function sendMail_(to, subject, body) {
@@ -336,8 +346,8 @@ function deliver_(n, ctx) {
     var stale = { status: 'SKIPPED_STALE', error: '' };
     if (!stillDue_(n, u, r, ctx)) return stale;
     var text = unq_(n.payload), link = String(n.report_id) ? qrUrl_(r) : prop_('EXEC_URL');
+    if (n.channel === 'line') return linePush_(u, text + (link ? '\n' + externalLink_(link) : ''), n.notify_id);
     var body = text + (link ? '\n' + link : '');
-    if (n.channel === 'line') return linePush_(u, body, n.notify_id);
     var to = unq_(u.email);
     if (!to) return stale;
     return outboxMail_(to, ('[PhotoRpt] ' + text.split('\n')[0]).slice(0, 150), body, noticePdf_(n, r));

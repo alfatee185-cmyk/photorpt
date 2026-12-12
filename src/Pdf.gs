@@ -1,8 +1,8 @@
 // ═══════════════════════════════════════════════════════
 // FILE    : Pdf.gs
 // PROJECT : PhotoRpt — GAS Backend
-// REV     : 06
-// DATE    : 12/12/2026 17:00
+// REV     : 07
+// DATE    : 12/12/2026 19:00
 // AUTHOR  : tp
 // SUMMARY : The archived A4 PDF (docs/contracts/day5-interface): JOBS rows,
 //           pdfBuild / pdfStatus / pdfGet / pdfEmail, the sweep's part, and
@@ -19,6 +19,8 @@
 // Rev 05 | 12/12/2026 16:00 | T50 (day6 G): new layout, every page = header band + 6-photo grid + sign-off
 //        |                  | strip + footer; comments / full remarks on the last page; no cover page
 // Rev 06 | 12/12/2026 17:00 | T50: QR 72 pt (2.54 cm) for paper scanning
+// Rev 07 | 12/12/2026 19:00 | T55 (day7 D): no date / GPS line under a photo (both are burned in);
+//        |                  | a flag line in words only when the photo has flags
 // ═══════════════════════════════════════════════════════
 
 var PDF_MAX_TRIES = 3;
@@ -33,7 +35,9 @@ var PDF_EDGE = 41.5;             /* where content starts: text boxes then stay i
 var PDF_FONT = 'Sarabun';        /* has Thai */
 var PDF_LINE = 1.35;             /* line height / font size */
 var PDF_NAVY = '#1F3A5F', PDF_GREY = '#6B7280', PDF_INK = '#111827', PDF_RULE = '#D1D5DB', PDF_CELL = '#F3F4F6';
-var PDF_BAR_H = 30, PDF_QR = 72, PDF_GUTTER = 8, PDF_STRIP_H = 72, PDF_CAP_H = 34;
+var PDF_BAR_H = 30, PDF_QR = 72, PDF_GUTTER = 8, PDF_STRIP_H = 72, PDF_CAP_H = 24, PDF_FLAG_H = 10;
+/* the words of FLAG_TEXT in ClientDetail.html */
+var PDF_FLAG_TEXT = { no_gps: 'No GPS', low_gps_accuracy: 'GPS not accurate', clock_skew: 'Phone clock is wrong', old_file: 'Older photo' };
 var PDF_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 var PDF_DECISIONS = { SUBMIT: 'Submitted', ACCEPT: 'Accept', ACCEPT_COMMENT: 'Accept with comment', REJECT: 'Reject' };
 var PDF_PARTIES = [['VENDOR', 'Vendor / Subcontractor'], ['SINOPEC', 'Sinopec'], ['PTT', 'PTT / WTL']];
@@ -435,10 +439,12 @@ function pdfDate_(v) {
   return s.slice(8, 10) + ' ' + PDF_MONTHS[Number(s.slice(5, 7)) - 1] + ' ' + s.slice(0, 4) + ' ' + s.slice(11, 16);
 }
 
-function pdfGps_(p) {
-  var lat = numOrNull_(p.lat), lon = numOrNull_(p.lon), acc = numOrNull_(p.accuracy_m);
-  if (lat === null || lon === null) return 'No GPS';
-  return lat.toFixed(6) + ', ' + lon.toFixed(6) + (acc === null ? '' : ' ±' + Math.round(acc) + ' m');
+/** A photo's flags in words, '' when it has none. An unknown flag keeps its name. */
+function pdfFlags_(p) {
+  return unq_(p.flag_reason).split(',').map(function (f) {
+    var k = f.trim();
+    return PDF_FLAG_TEXT.hasOwnProperty(k) ? PDF_FLAG_TEXT[k] : k;
+  }).filter(function (t) { return t; }).join(', ');
 }
 
 /* ======================= layout ======================= */
@@ -577,15 +583,15 @@ function signStrip_(page, d, pw, y) {
   PDF_PARTIES.forEach(function (p, k) { signBox_(page, d, M + k * (w + gap), y, w, p[0], p[1], d.signed[p[0]]); });
 }
 
-/** One photo cell: grey cell, the photo fitted inside, number, caption, date and GPS. */
+/** One photo cell: grey cell, the photo fitted inside, number, caption, flags if any. */
 function photoCell_(page, p, n, x, y, w, h) {
-  var capH = PDF_CAP_H, imgH = h - capH - 3;
+  var flags = pdfFlags_(p), imgH = h - PDF_CAP_H - (flags ? PDF_FLAG_H : 0) - 3;
   boxItem_(page, x, y, w, imgH, PDF_CELL, false);
   imageItem_(page, x + 2, y + 2, w - 4, imgH - 4, driveBlob_(p.file_id));
   var cy = y + imgH + 3, cap = clipText_(cellText_(p.caption), 8, w - 24, 2);
   textItem_(page, x, cy, 22, 11, '#' + n, 8, { bold: true, color: PDF_INK });
   textItem_(page, x + 22, cy, w - 24, 22, cap.lines.join('\n') || ' ', 8, { color: PDF_INK });
-  textItem_(page, x, cy + 22, w, 10, pdfDate_(p.captured_at_device) + ' · ' + pdfGps_(p), 7, { color: PDF_GREY });
+  if (flags) textItem_(page, x, cy + 22, w, PDF_FLAG_H, clipText_(flags, 7, w, 1).lines[0], 7, { color: PDF_GREY });
 }
 
 /** Comments (and remarks that were cut in the header) as lines {text, bold}. */
