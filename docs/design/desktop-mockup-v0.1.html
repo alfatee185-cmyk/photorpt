@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PhotoRpt desktop mockup v0.1 (sample data)</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap">
+<style>
+:root{--navy:#0F2742;--ink:#14202E;--sub:#526071;--line:#E4E9EF;--wash:#F6F8FA;--green:#0B7A4B;--amber:#9A4A06;--red:#A30D1D;--blank:#B9C4D0}
+*{box-sizing:border-box;margin:0}
+body{font:400 16px/1.5 "IBM Plex Sans Thai",system-ui,sans-serif;color:var(--ink);background:#fff}
+button,input{font:inherit;color:inherit}button{cursor:pointer;background:none;border:0}
+:focus-visible{outline:3px solid #7FB0E6;outline-offset:2px}
+[hidden]{display:none!important}
+.bar{height:68px;display:flex;align-items:center;gap:32px;padding:0 40px;border-bottom:1px solid var(--line);background:#fff;position:sticky;top:0;z-index:5}
+.logo{font-weight:700;font-size:20px;color:var(--navy);letter-spacing:-.01em}
+.bar nav{display:flex;gap:4px;flex:1}.bar nav button{height:44px;padding:0 14px;border-radius:8px;color:var(--sub);font-weight:500}
+.bar nav button.on{color:var(--navy);font-weight:600;background:#EDF2F7}
+.who{display:flex;align-items:center;gap:12px;text-align:right;line-height:1.3;height:48px;border-radius:8px;padding:0 6px}.who small{display:block;color:var(--sub);font-size:13px}
+.av{width:38px;height:38px;border-radius:50%;background:var(--navy);color:#fff;display:grid;place-items:center;font-weight:600;font-size:14px}
+.wrap{max-width:1240px;margin:0 auto;padding:40px 40px 72px}
+.pri{height:48px;padding:0 22px;border-radius:10px;background:var(--navy);color:#fff;font-weight:600;white-space:nowrap}.pri:hover{background:#1B4470}
+.sec{height:44px;padding:0 16px;border-radius:10px;border:1px solid #CBD5E1;font-weight:500;white-space:nowrap;background:#fff}.sec:hover{border-color:var(--navy)}
+h1{font-size:32px;line-height:1.2;font-weight:600;letter-spacing:-.015em;color:var(--navy)}
+.head{display:flex;align-items:center;justify-content:space-between;gap:24px;margin-bottom:28px}
+.tools{display:flex;gap:20px;align-items:center;justify-content:space-between;margin-bottom:12px;flex-wrap:wrap}
+.chips{display:flex;gap:4px;flex-wrap:wrap}.chips button{height:44px;padding:0 14px;border-radius:22px;color:var(--sub);font-weight:500}.chips b{font-weight:600;margin-left:6px;font-variant-numeric:tabular-nums}
+.chips button.on{background:var(--navy);color:#fff}
+.find{position:relative;flex:0 1 340px}.find svg{position:absolute;left:14px;top:13px;width:18px;color:var(--sub)}
+.find input{width:100%;height:44px;border:1px solid #CBD5E1;border-radius:10px;padding:0 14px 0 42px;background:#fff}
+.rows{list-style:none;padding:0;border-top:1px solid var(--line)}
+.rw{width:100%;display:grid;grid-template-columns:92px minmax(0,1.5fr) minmax(0,.8fr) 290px 24px;gap:24px;align-items:center;text-align:left;padding:14px 12px 14px 0;border-bottom:1px solid var(--line)}
+.rw:hover{background:var(--wash)}
+.rw .th{width:92px;height:69px;border-radius:6px;overflow:hidden;background:#EDF2F7;display:block}.rw .th svg{width:100%;height:100%;display:block}
+.rw strong{display:block;font-weight:600;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rw span.s{display:block;color:var(--sub);font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rw .go{color:var(--blank)}
+/* sign-off line: pipe with three joints */
+.so{display:block}.so .pipe{display:flex;align-items:center;padding:0 2px}
+.j{width:14px;height:14px;border-radius:50%;border:2.5px solid var(--blank);background:#fff;flex:none}
+.p{height:4px;flex:1;background:#DCE3EA}.j.ok{background:var(--green);border-color:var(--green)}.p.ok{background:var(--green)}
+.j.now{border-color:var(--amber);box-shadow:0 0 0 4px #FDEFD8}
+.so em{display:block;font-style:normal;font-size:14.5px;font-weight:500;margin-bottom:7px;color:var(--sub)}.so em.g{color:var(--green)}.so em.a{color:var(--amber)}
+.none{padding:56px 0;color:var(--sub)}
+.back{height:44px;color:var(--sub);font-weight:500;margin:-16px 0 8px;display:inline-flex;align-items:center;gap:8px}.back:hover{color:var(--navy)}
+.dt{align-items:flex-start;margin-bottom:32px}.dt p{font-size:18px;color:var(--sub);margin-top:4px}.acts{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:56px;align-items:start}
+h2{font-size:20px;font-weight:600;color:var(--navy);margin-bottom:16px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px 20px}
+.ph .im{display:block;width:100%;aspect-ratio:3/4;border-radius:8px;overflow:hidden;background:#EDF2F7}.ph .im svg{width:100%;height:100%;display:block}
+.ph .cap{margin-top:10px;font-weight:500;line-height:1.4}.ph .cap b{color:var(--navy);margin-right:6px}.ph small{color:var(--sub);font-size:14px}
+.mini{display:flex;margin:4px 0 0 -10px}.mini button{width:44px;height:44px;border-radius:8px;display:grid;place-items:center;color:var(--sub)}.mini button:hover{background:#EDF2F7;color:var(--navy)}.mini button.del{margin-left:auto}.mini button.del:hover{background:#FFF0F1;color:var(--red)}.mini button:disabled{color:#CBD5E1;background:none;cursor:default}.mini svg{width:20px}
+aside section{margin-bottom:36px}
+.v{list-style:none;padding:0}.v li{display:grid;grid-template-columns:14px 1fr;gap:16px;padding-bottom:22px;position:relative}.v li:not(:last-child):before{content:"";position:absolute;left:5px;top:18px;bottom:-5px;width:4px;background:#DCE3EA}.v li.ok:not(:last-child):before{background:var(--green)}
+.v .j{margin-top:5px;position:relative}.v strong{font-weight:600;display:block}.v span{color:var(--sub);font-size:14.5px;display:block}.v .a{color:var(--amber);font-weight:500}
+dl{display:grid;grid-template-columns:112px 1fr;gap:9px 12px;font-size:15px}dt{color:var(--sub)}dd{margin:0}
+.phone{display:flex;gap:16px;align-items:center;background:var(--wash);border-radius:12px;padding:16px}.phone svg{width:84px;flex:none;background:#fff;border-radius:6px;padding:6px}.phone p{font-size:14.5px;color:var(--sub)}.phone strong{display:block;color:var(--ink);font-size:16px;font-weight:600}
+.note{position:fixed;left:50%;transform:translateX(-50%);bottom:12px;background:#fff;border:1px solid var(--line);color:var(--sub);font-size:13px;padding:5px 14px;border-radius:16px}
+@media(max-width:1020px){.wrap{padding:28px 24px 72px}.bar{padding:0 24px}.rw{grid-template-columns:92px minmax(0,1fr) 230px}.rw .m,.rw .go{display:none}.cols{grid-template-columns:1fr;gap:40px}aside{order:-1}}
+@media(max-width:640px){.wrap{padding:20px 16px 72px}.bar{height:58px;gap:8px;padding:0 16px}.who span:first-child,.bar nav{display:none}.bar{justify-content:space-between}h1{font-size:26px}.find{flex-basis:100%}.rw{grid-template-columns:72px minmax(0,1fr);gap:4px 14px}.rw .th{width:72px;height:88px;grid-row:1/3}.dt{flex-direction:column}.acts{justify-content:flex-start}.grid{grid-template-columns:1fr 1fr;gap:20px 12px}}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="a" viewBox="0 0 300 400" preserveAspectRatio="xMidYMid slice"><path fill="#C9DDEB" d="M0 0h300v170H0z"/><path fill="#8FA58A" d="M0 150l90-28 80 20 130-34v70H0z"/><path fill="#B98F63" d="M0 168h300v232H0z"/><path fill="#8A6542" d="M60 168h180l60 232H0z"/><path fill="#2B5D8C" d="M128 168h44l58 232H70z"/><path fill="#5D92C2" d="M136 168h10l-14 232h-34z"/><path fill="#D9DEE3" d="M107 262h86l8 34H99z"/></symbol>
+<symbol id="b" viewBox="0 0 300 400" preserveAspectRatio="xMidYMid slice"><path fill="#AEB9C3" d="M0 0h300v400H0z"/><path fill="#8C98A4" d="M0 300h300v100H0z"/><path fill="#E0B23C" d="M0 170h300v90H0z"/><path fill="#F3D27A" d="M0 182h300v16H0z"/><path fill="#4A5661" d="M118 150h64v130h-64z"/><path fill="#6C7985" d="M128 150h14v130h-14z"/><path fill="#4A5661" d="M142 70h16v84h-16z"/><circle cx="150" cy="66" r="46" fill="none" stroke="#B3261E" stroke-width="13"/><path stroke="#B3261E" stroke-width="9" d="M104 66h92M150 20v92"/></symbol>
+<symbol id="c" viewBox="0 0 300 400" preserveAspectRatio="xMidYMid slice"><path fill="#D8DCE0" d="M0 0h300v400H0z"/><path fill="#EEF0F2" d="M50 40h200v300H50z"/><path fill="#5C6873" d="M70 66h160v70H70z"/><path fill="#9ED0A8" d="M82 78h62v46H82z"/><g fill="#38434E"><path d="M78 164h38v56H78zM130 164h38v56h-38zM182 164h38v56h-38z"/></g><path stroke="#B3261E" stroke-width="5" fill="none" d="M96 220v50q0 24 30 24h20v46"/><path stroke="#1F4E79" stroke-width="5" fill="none" d="M150 220v120"/><path stroke="#3E7B4F" stroke-width="5" fill="none" d="M202 220v46q0 28-30 28h-10v46"/></symbol>
+<symbol id="d" viewBox="0 0 300 400" preserveAspectRatio="xMidYMid slice"><path fill="#CFE0EA" d="M0 0h300v210H0z"/><path fill="#A9A498" d="M0 210h300v190H0z"/><path fill="#C8C4B9" d="M30 230h240l30 170H0z"/><g stroke="#7A4A2B" stroke-width="6"><path d="M50 250h200M40 290h220M28 335h244M85 232L55 400M150 232v168M215 232l30 168"/></g></symbol>
+<symbol id="lf" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5m6-6l-6 6 6 6"/></symbol>
+<symbol id="pe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></symbol>
+<symbol id="tr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></symbol>
+</defs></svg>
+<header class="bar"><div class="logo">PhotoRpt</div><nav><button class="on" data-home>Reports</button></nav>
+<button class="who" title="Profile and log out"><span>Somchai Jaidee<small>TestVendor</small></span><span class="av">SJ</span></button></header>
+<main class="wrap" id="list"><div class="head"><h1>My reports</h1><button class="pri">New report</button></div>
+<div class="tools"><div class="chips" id="chips"></div><label class="find"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></svg><input id="q" type="search" placeholder="Number, title or station" aria-label="Search number, title or station"></label></div>
+<ul class="rows" id="rows"></ul><p class="none" id="none" hidden>No report matches. Clear the search or choose All.</p></main>
+<main class="wrap" id="detail" hidden><button class="back" data-home><svg width="20" height="20"><use href="#lf"/></svg>My reports</button>
+<div class="head dt"><div><h1>PR-BV5.9-ELE-0001</h1><p>Cable tray and gland, RTU panel</p></div><div class="acts"><button class="sec">Show QR</button><button class="sec">Print</button><button class="sec">Edit details</button><button class="pri">Submit and sign</button></div></div>
+<div class="cols"><div><h2>6 photos</h2><div class="grid" id="grid"></div></div>
+<aside><section><h2>Sign-off</h2><ol class="v"><li><i class="j now"></i><div><strong>Vendor</strong><span class="a">Revision 1, waiting for you to submit</span><span>Somchai Jaidee, TestVendor</span></div></li><li><i class="j"></i><div><strong>Sinopec</strong><span>Li Wei, QC Engineer</span></div></li><li><i class="j"></i><div><strong>PTT / WTL</strong><span>Anan Suksai, E&amp;I Inspector</span></div></li></ol></section>
+<section><h2>Details</h2><dl><dt>Station</dt><dd>BV5.9</dd><dt>Discipline</dt><dd>Electrical</dd><dt>Inspection</dt><dd>09 Dec 2026 14:08</dd><dt>RFI</dt><dd>RFI-ELE-0231</dd><dt>Remarks</dt><dd>Gland plate re-drilled after first inspection.</dd><dt>Updated</dt><dd>12 Dec 2026 11:21</dd></dl></section>
+<section class="phone"><svg viewBox="0 0 21 21" shape-rendering="crispEdges" id="qr"></svg><p><strong>Add photos with your phone</strong>Scan to open this report. The camera works on phone and tablet only.</p></section></aside></div></main>
+<div class="note">Mockup with sample data</div>
+<script>
+var R=[["PR-BV5.9-ELE-0001","Cable tray and gland, RTU panel","BV5.9","09 Dec 2026 14:08",6,"c","rev",0],["PR-KP250+400-PIP-0001","Pipe lowering and bedding","KP250+400","12 Dec 2026 14:10",12,"a","sin",1],["PR-BV5.10-CIV-0001","Valve pit base slab, rebar","BV5.10","09 Dec 2026 13:52",8,"d","ptt",2],["PR-BV5.11-MEC-0002","Ball valve 28 inch, position and torque","BV5.11","08 Dec 2026 10:36",9,"b","done",3],["PR-BV5.9-TEL-0001","Fibre termination cabinet","BV5.9","07 Dec 2026 17:34",5,"c","done",3],["PR-KP248+120-PIP-0003","Field joint coating","KP248+120","07 Dec 2026 09:15",16,"a","done",3],["PR-BV5.15-INS-0001","Pressure transmitter tubing","BV5.15","07 Dec 2026 17:28",2,"b","draft",0]];
+var T={rev:["Revision 1, with you","a"],draft:["Draft","" ],sin:["Waiting for Sinopec","a"],ptt:["Waiting for PTT / WTL","a"],done:["Completed","g"]};
+var F=[["All",function(){return 1}],["Draft",function(r){return r[6]=="draft"||r[6]=="rev"}],["Waiting",function(r){return r[6]=="sin"||r[6]=="ptt"}],["Completed",function(r){return r[6]=="done"}]],f=0,$=function(i){return document.getElementById(i)};
+function pipe(r){var h="",i;for(i=0;i<3;i++){h+='<i class="j '+(i<r[7]?"ok":i==r[7]&&r[6]!="draft"?"now":"")+'"></i>';if(i<2)h+='<i class="p '+(i+1<r[7]||r[7]==3?"ok":"")+'"></i>'}return '<span class="so"><em class="'+T[r[6]][1]+'">'+T[r[6]][0]+'</em><span class="pipe">'+h+"</span></span>"}
+function draw(){var q=$("q").value.toLowerCase(),n=0,h="";R.forEach(function(r){if(!F[f][1](r)||(r[0]+r[1]+r[2]).toLowerCase().indexOf(q)<0)return;n++;h+='<li><button class="rw"><span class="th"><svg preserveAspectRatio="xMidYMid slice" viewBox="0 0 300 400"><use href="#'+r[5]+'"/></svg></span><span><strong>'+r[1]+'</strong><span class="s">'+r[0]+'</span></span><span class="m"><span class="s" style="color:var(--ink)">'+r[2]+'</span><span class="s">'+r[3]+", "+r[4]+' photos</span></span>'+pipe(r)+'<svg class="go" width="20" height="20" style="transform:rotate(180deg)"><use href="#lf"/></svg></button></li>'});$("rows").innerHTML=h;$("none").hidden=n>0;$("chips").innerHTML=F.map(function(x,i){return '<button class="'+(i==f?"on":"")+'" aria-pressed="'+(i==f)+'" data-f="'+i+'">'+x[0]+"<b>"+R.filter(x[1]).length+"</b></button>"}).join("")}
+$("grid").innerHTML=[["c","RTU panel, before wiring"],["b","Gland plate, left side"],["c","Cable tray, rear entry"],["d","Earthing bar connection"],["b","Gland torque check"],["a","Cable route to the panel"]].map(function(p,i){var b=function(l,u,c,d,s){return '<button aria-label="'+l+'" title="'+l+'" class="'+c+'"'+(d?" disabled":"")+'><svg viewBox="0 0 24 24"'+(s||"")+'><use href="#'+u+'"/></svg></button>'};return '<figure class="ph"><button class="im" aria-label="Open photo '+(i+1)+'"><svg preserveAspectRatio="xMidYMid slice" viewBox="0 0 300 400"><use href="#'+p[0]+'"/></svg></button><figcaption><div class="cap"><b>'+(i+1)+"</b>"+p[1]+'</div><small>09 Dec 2026 14:'+(10+i)+'</small><div class="mini">'+b("Move earlier","lf","",i==0)+b("Move later","lf","",i==5,' style="transform:rotate(180deg)"')+b("Edit caption","pe","")+b("Delete photo","tr","del")+"</div></figcaption></figure>"}).join("");
+(function(){var h="",x,y,s=7;for(y=0;y<21;y++)for(x=0;x<21;x++){var a=x<7&&y<7||x>13&&y<7||x<7&&y>13,k;s=(s*73+41)%1009;if(a){var u=x>13?x-14:x,v=y>13?y-14:y;k=u==0||u==6||v==0||v==6||u>1&&u<5&&v>1&&v<5}else k=s%2;if(k)h+="M"+x+" "+y+"h1v1h-1z"}$("qr").innerHTML='<path fill="#0F2742" d="'+h+'"/>'})();
+function go(d){$("list").hidden=d;$("detail").hidden=!d;scrollTo(0,0)}
+document.addEventListener("click",function(e){var t=e.target.closest("button");if(!t)return;if(t.dataset.f){f=+t.dataset.f;draw()}else if("home" in t.dataset)go(false);else if(t.classList.contains("rw"))go(true)});
+$("q").oninput=draw;draw();if(location.hash=="#detail")go(true);
+</script></body></html>

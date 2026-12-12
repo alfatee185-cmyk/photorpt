@@ -93,6 +93,16 @@ qa LOWs, accepted: the banner is about 230 px tall on a 320 px screen when photo
 - **T63 (main):** pushed, remote code pulled back and compared = same as `src/`, pinned deploy **@12** 19:17, ping OK, `verify_day1.py` 28 / 28.
 - **Not proven:** the card on a real iPhone (notch, sunlight, font inside Google's iframe); a real PDF with the T69 change.
 
+---
+
+## Part 4 (session 10, 19:20-19:50): Mac screenshots, desktop mockups, @13
+
+- **tp, on 3 Mac screenshots:** the web version should be "light, premium". Today's screens are the phone layout stretched wide.
+- **T72 / T73 (contract REV 07 K), @13 at 19:47:** the Spike test buttons are shown to nobody; from 720 px the report filters are on one row and the list screens line up; single buttons are no wider than their text. qa PASS (edges 253, all client suites 0 FAIL), 28 / 28 live.
+- **T74, mockups (nothing built):** v0.1 list + report (direction approved by tp); v0.2 + to sign, review and sign, add report, users; v0.3 + icons, "+ Add new report" (tp's comment), RFI closure dashboard, RFI page. The sign-off is drawn as a pipeline with three joints.
+- **Skill:** `interface-design` (Dammyjay93, MIT, text only) installed globally at tp's request after comparing 4 candidates.
+- **New requirement (tp):** an interface with the RFI system: sync, traceability, management dashboard of RFI closure with the photo reports. Proposed rules and open points in HANDOFF; spec v0.8.
+
 ## Next Steps
 
 - [x] A's title set back and signed by PTT
@@ -113,6 +123,7 @@ qa LOWs, accepted: the banner is about 230 px tall on a 320 px screen when photo
 - #testing — qa's offline run doesn't include the live suite, so a contract change that reverses a rule must also list `verify_day1.py`.
 - #design — A departure from a mockup tp has approved needs its own picture before it is built. The solid red cards were agreed in words only and cost one more round.
 - #tooling — `clasp push | tail` hides the "Pushed N files" line. Pulling into a scratch folder and comparing with `src/` is the better proof (a pull saves `.gs` as `.js`).
+- #design — "Everything shares the same edges" also stretched single buttons over 930 px. A layout rule must say which parts fill the width and which don't.
 
 ---
 
@@ -123,3 +134,4 @@ qa LOWs, accepted: the banner is about 230 px tall on a 320 px screen when photo
 | 2026-12-12 | Initial |
 | 2026-12-12 | Part 2: phone run, PDF look, warning, wind-down |
 | 2026-12-12 | Part 3: warning card, softer red, @12 live |
+| 2026-12-12 | Part 4: desktop mockups, @13 live |

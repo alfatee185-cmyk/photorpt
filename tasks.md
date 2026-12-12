@@ -108,7 +108,7 @@ Contract: `docs/contracts/day6-interface.md` REV 01.
 
 ## Day 7 — Sat 12 Dec 2026 (session 09)
 
-Contract: `docs/contracts/day7-interface.md` REV 06.
+Contract: `docs/contracts/day7-interface.md` REV 07.
 
 | ID | Owner | Task | Files | Status |
 |---|---|---|---|---|
@@ -131,3 +131,6 @@ Contract: `docs/contracts/day7-interface.md` REV 06.
 | T69 | main | COMPLETED text centred in its chip (1.8 pt lower) | src/Pdf.gs | [x] qa PASS (offline), live @12; fixed version not seen in a real PDF yet |
 | T70 | front | I: warning card, capture notice and button (mockup approved by tp) | src/*.html | [x] qa PASS (offline), live @12 |
 | T71 | front | J: softer red, white card with red accents (contract REV 06) | src/*.html, docs/guide/quick-guide-v0.3.md | [x] look approved by tp, qa PASS (offline), live @12 |
+| T72 | front | K: test buttons hidden, wide views line up (contract REV 07) | src/*.html | [x] qa PASS (offline), live @13 |
+| T73 | qa | Tests + review T72; new verify_day7_edges.py | tests/* | [x] PASS T72, 253 edge checks; @13 deployed 19:47, 28 live checks OK |
+| T74 | main | Desktop look: mockup v0.1 approved by tp; v0.2 with the `interface-design` skill: 6 screens, 3 roles | docs/design/* | [~] v0.3 made (icons, RFI dashboard), with tp; build after the pilot starts |

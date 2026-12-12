@@ -1,6 +1,6 @@
 # Day 7 interface contract (back ↔ front ↔ qa) — owned by main
 
-REV 06 · 2026-12-12 (session 10; J = softer red, replaces the red of I.3 and I.5; I = look of the warning card; G, H = upload warning at the top, Thai + English; F = automatic retry of read calls; E at the end replaces the PDF look of D). Adds to day1–day6 contracts, which still apply except where this one says otherwise. Change only through main.
+REV 07 · 2026-12-12 (session 10; K = two small fixes before the pilot; J = softer red, replaces the red of I.3 and I.5; I = look of the warning card; G, H = upload warning at the top, Thai + English; F = automatic retry of read calls; E at the end replaces the PDF look of D). Adds to day1–day6 contracts, which still apply except where this one says otherwise. Change only through main.
 Scope: (A) links sent in LINE open in the phone's own browser; (B) a banner for anyone still inside LINE; (C) wording; (D) PDF photo cell without the repeated date / GPS line.
 Why: tp, 12 Dec: PhotoRpt is a web app in Safari / Chrome. LINE is only for login (OAuth) and notices. tp, 12 Dec, on the PDF: the photo already has date, GPS and vendor burned in, and the PDF prints them again.
 
@@ -160,3 +160,12 @@ Tests (qa): the G tests on the new card, contrast per state, 320 / 390 px screen
 4. Guide v0.3: the card is white with red (ขาว-แดง), not red.
 
 Tests (qa): colours and contrast of these states updated; new screenshots at 320 / 390 px.
+
+## REV 07 (tp, 12 Dec evening, Mac screenshots; "go")
+
+### K. Two small fixes before the pilot (front). The new desktop look itself comes later (plan 2b).
+
+1. **Test buttons hidden:** the "Device tests" block with "Spike S1" and "Spike S7" is shown to nobody, on any view (Login, Register, Waiting, Home). No empty line or heading is left behind. `ClientSpikes.html` stays in the project until `TestTools.gs` is removed; its views can't be opened from the screens.
+2. **Wide views line up:** on My reports and the other `.view.wide` screens, the Back button, filters, search, notices and the list share the same left and right edges at every width. From 720 px up, status, search field and Search button sit on one row. **Correction (main, 12 Dec):** from 720 px up, single buttons on these screens (← Home, Add company, Add watcher, Reload, Try again, Save / Cancel) are as wide as their text (at least 120 px), start at the left edge and are never stretched; only the filter row, notices, cards and the list fill the width. Forms with fields under each other (Add watcher) keep today's 528 px limit, starting at the left edge. Below 720 px nothing changes.
+
+Tests (qa): no visible test button on any view; edges equal at 390, 768, 1280, 1440 px; older assertions that expect the buttons are updated, `verify_day1.py` (live) too.
