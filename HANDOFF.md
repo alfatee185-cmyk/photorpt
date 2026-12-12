@@ -5,6 +5,7 @@ Items are removed once resolved (history lives in `docs/working-logs/`). Current
 ## Needs Implementation — team
 
 **Session 08 resumed to 95%: @10 deployed** (T46 admin alerts by LINE, T47 PDF polling, T50 new PDF layout; qa PASS offline).
+- [ ] **PDF duplicate text (tp, 12 Dec, screenshot of C's old-layout PDF):** each photo already has the capture stamp burned in (date time, lat, lon ±m, vendor), and the PDF repeats date + lat, lon ±m below it, with large gaps. The new layout (T50) still prints the grey "date · lat, lon ±acc" line → contract day6 G change: drop it, keep only "#n Caption" (plus a small "No GPS" / flag note only when the photo has a flag). back + qa, then redeploy.
 - [ ] Main + tp: look at one real PDF in the new layout (next completion, e.g. A once it can be signed). qa LOWs: `pdf_contract_no` no longer printed (decide); footer "Page 1/3" spacing; 0 photos impossible.
 - [ ] tp: run `testHashWhy` in the editor, paste the Execution log → find A's hash_mismatch cause.
 
@@ -34,7 +35,7 @@ Thu 10 build (contract `docs/contracts/day5-interface.md` REV 03) is done and **
 
 ### Day 5 device gate (log day5-build) — runSetup done 9 Dec 10:35
 
-- [ ] **One-person run: 4.1 PASS 12 Dec 11:21; 4.3 done on C (not A) 11:26, server PDF in 44 s; 4.4 client FAIL (stuck on "Preparing PDF…", fix = T47).** Next: 4.2 footer line seen? then 4.5–4.13 on C (reopen C, Download PDF should show). Run `testPtt` first, then close and reopen the app. S1–3.8 passed on 9 Dec. The edit-code steps used report C `PR-BV5.9-TEL-0001`; void C in Run 6 along with A, B and `QA draft`. A has Rev 0, so its PDF is `_R0`, not `_R1`. Run 7 `testEnd` is required.
+- [ ] **One-person run: 4.1 PASS 12 Dec 11:21; 4.3 done on C (not A) 11:26, server PDF in 44 s; 4.4 client FAIL (stuck on "Preparing PDF…", fix = T47).** 4.5 PARTIAL on @10 (C, iPhone in LINE): Download PDF opened only page 1 (photos are on pages 2–3 in the old layout, so pages 2+ did not show), then the page hung on Back; tp needed Back twice. Reopening C: buttons showed at once (T47 OK), 4.6 Email me the PDF PASS. To fix: how the PDF opens inside LINE (all pages, clean Back), e.g. open the Drive file / a full-page viewer instead of an in-page blob. Next: 4.7, 4.14–4.20 on C; then B through Vendor → Sinopec → PTT for a new-layout PDF (4.8–4.13). Run `testPtt` first, then close and reopen the app. S1–3.8 passed on 9 Dec. The edit-code steps used report C `PR-BV5.9-TEL-0001`; void C in Run 6 along with A, B and `QA draft`. A has Rev 0, so its PDF is `_R0`, not `_R1`. Run 7 `testEnd` is required.
 - [ ] tp: `docs/qa/day5-device-checklist.md` = one ordered one-person run of Day 4 + Day 5 with the test switch (copy in ~/Downloads). Also: the upload bar inside LINE with the keyboard open. Live only: real PDF look (Thai text, photo shape), 24 photos under 2 min, QR scan from paper, LINE + email with the PDF attached, saving the PDF on PC and in LINE, print from the Apps Script page, the trigger running.
 
 ### Day 4 device gate (log day4-build)
@@ -61,6 +62,13 @@ Thu 10 build (contract `docs/contracts/day5-interface.md` REV 03) is done and **
 
 
 ## Needs Decision — tp
+
+- [ ] **Direction (tp, 12 Dec, end of session 08): PhotoRpt must be a real web app in the phone's own browser (Safari / Chrome). LINE is used only for login (OAuth) and notices, not as the place the app runs.** The current flow opens the app inside LINE's in-app browser, which is uncomfortable for tp and users. Plan for next session (spec change → contract → team):
+  - Every link PhotoRpt sends in LINE (notices, rich menu, OA greeting) gets `openExternalBrowser=1`, so LINE hands it to Safari / Chrome. Check that the GAS 302 redirect keeps it.
+  - LINE Login from Safari / Chrome (the OAuth callback = EXEC_URL is unchanged); first test it from full Safari (already an open item).
+  - Users open the app from a Home-screen bookmark; the quick guide changes ("open PhotoRpt in Safari", not "in LINE").
+  - Side effects to check: waiting photos survive in Safari's storage (may fix the Day 3 Part C loss); Download PDF opens in the browser's PDF viewer (fixes 4.5); `<input capture>` camera and GPS in Safari / Chrome; the "Don't close LINE" text in the upload bar becomes "Don't close this page".
+
 
 - [ ] Day 5 defaults (log day5-build): ADMIN reopen / void tells the vendor; after COMPLETED it tells everyone who got the PDF.
 - [ ] Day 4 defaults (log day4-build): reject needs a signature; any vendor of the company may submit, only the creator asks for an edit code; ADMIN may reopen / void. Built this way unless tp changes them.
