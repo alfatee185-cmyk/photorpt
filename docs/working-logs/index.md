@@ -17,5 +17,5 @@ One file per topic, updated in place across sessions. Template: [_template.md](_
 | 2026-12-09 | Day 5 backend: outbox, watchers, sweep, PDF | [2026-12-09-day5-backend.md](2026-12-09-day5-backend.md) | live @7, qa PASS offline; live checks in HANDOFF |
 | 2026-12-09 | Day 5 client: PDF buttons, print view, Watchers | [2026-12-09-day5-client.md](2026-12-09-day5-client.md) | live @7, qa PASS offline; device checks in HANDOFF |
 | 2026-12-12 | Day 6: edit code by LINE first, email link footer, quick guide | [2026-12-12-day6-outlook-fix-guide.md](2026-12-12-day6-outlook-fix-guide.md) | in progress: @9 live; WIP (admin alerts, PDF poll, PDF redesign) not deployed; A hash_mismatch open |
-| 2026-12-12 | Day 7: the app in Safari / Chrome, PDF photo cell, report A's hash | [2026-12-12-day7-browser-app.md](2026-12-12-day7-browser-app.md) | live @11, qa PASS offline; phone run in HANDOFF |
+| 2026-12-12 | Day 7: the app in Safari / Chrome, PDF photo cell, report A's hash | [2026-12-12-day7-browser-app.md](2026-12-12-day7-browser-app.md) | @11 live; WIP for @12 (PDF look, read retry, warning card) not deployed |
 | 2026-12-12 | Day 7 client: banner inside LINE, upload bar, quick guide v0.2 | [2026-12-12-day7-client.md](2026-12-12-day7-client.md) | live @11, qa PASS offline; phone run in HANDOFF |

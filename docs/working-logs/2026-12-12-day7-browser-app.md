@@ -7,7 +7,7 @@ topic: day7-browser-app
 system: claude-code
 status: in-progress
 linked: [2026-12-12-day6-outlook-fix-guide, 2026-12-07-day3-device-gate]
-impl-ref: git:pending
+impl-ref: git:865dc93
 ---
 
 # Day 7: the app in Safari / Chrome, PDF photo cell, report A's hash
@@ -59,7 +59,7 @@ Session 09, Sat 12 Dec. tp's direction from session 08: PhotoRpt is a web app in
 - [x] T57 front: `docs/guide/quick-guide-v0.2.md`
 - [x] T58 qa: `verify_day7_backend.js` (70), `verify_day7_client.py` (122), `docs/qa/day7-device-checklist.md`; day5 checklist 3.4 / 3.5 now write down and check the old title
 - [x] T59 main: pushed 35 files, pinned deploy **@11** 13:31, ping 200, `verify_day1.py` 28/28 (2 checks updated to contract B)
-- Commit: `git:pending`
+- Commits: `e342985`, `cff6536`, `2c01fc6`, `865dc93`
 
 ---
 
@@ -72,13 +72,24 @@ qa LOWs, accepted: the banner is about 230 px tall on a 320 px screen when photo
 
 ---
 
+## Part 2 (same session): phone run on @11, new PDF look, upload warning. WIP, not deployed
+
+- **Report A:** title set back, signed by PTT 13:53, COMPLETED, PDF in 32 s.
+- **iPhone run (@11):** PASS I1–I4, I7, I8, I12, I13, I14: LINE links and the banner button open Safari, login returns there, camera + GPS work, all PDF pages show, Back works. **FAIL I16, I18:** after Safari is fully closed, the login and the waiting photos are gone (server rows confirm the new login). Open: I19, I20, Android (tp has no phone).
+- **Decision (tp):** pilot only where there is signal; then move the app's pages to our own web address, together with the premium UX (plan v0.7).
+- **PDF look:** tp found the @11 PDF "not premium". Mockups A / B → A, with the same photo size on every page (contract E). T61, T64, T69 (Pdf.gs REV 08–12): IBM Plex Sans Thai, 3 × 2 or 2 × 3 grid, Thai word breaks with `Intl.Segmenter` (Apps Script has it). Real PDF by `testPdfLook` 14:36, 31 s, **accepted by tp**.
+- **T65 (ClientRpc REV 06):** read-only calls retry once. Reason: "Something went wrong on the server (reportGet)" at 14:15, cause unknown.
+- **T67 (front):** warning at the top, Thai + English, states, capture notice, `beforeunload`, guide v0.3. tp: "too flat" → card mockup approved (contract I, `docs/design/upload-warning-mockup-v0.1.html`), not built yet.
+- **Wind-down** 14:45 at 87% of the 5-hour budget. Live stays **@11**. HEAD in the editor = @11 + Pdf.gs REV 11 + TestTools REV 06.
+
 ## Next Steps
 
-- [ ] tp: in `REPORTS`, set A's title back to `Hhgjn`, then sign A as PTT (`testPtt`)
-- [ ] tp: `docs/qa/day7-device-checklist.md`, iPhone then Android
+- [x] A's title set back and signed by PTT
+- [ ] tp: I19, I20 on @12; Android when a phone is available
 - [ ] tp: LINE greeting message with the app link + `?openExternalBrowser=1`
-- [ ] tp: read the Thai of guide v0.2
-- [ ] If I16 / I18 / A3 / A4 fail: decide on a capture page on our own web address
+- [ ] tp: read the Thai of guide v0.3
+- [x] I16 / I18 failed → decision above
+- [ ] T70 front: warning card (contract I) → T68 qa: one full review of T65, T67, T69, T70 → deploy @12 (T63)
 - [ ] RFI list as a read-only source: waiting for tp's full link or an export
 
 ---
@@ -96,3 +107,4 @@ qa LOWs, accepted: the banner is about 230 px tall on a 320 px screen when photo
 | Date | Change |
 |------|--------|
 | 2026-12-12 | Initial |
+| 2026-12-12 | Part 2: phone run, PDF look, warning, wind-down |

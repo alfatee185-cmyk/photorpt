@@ -1,14 +1,22 @@
 # HANDOFF.md — PhotoRpt pending work
 
-Items are removed once resolved (history lives in `docs/working-logs/`). Current logs: `docs/working-logs/2026-12-12-day7-browser-app.md`, `docs/working-logs/2026-12-12-day6-outlook-fix-guide.md`, `2026-12-09-day5-build.md`, `2026-12-08-day4-build.md`, `2026-12-08-day4-backend.md`, and `2026-12-07-day3-device-gate.md` for the open phone tests. Live: @11, spec v0.7, plan v0.6. Pilot planned Mon 14 Dec; Fri 11 plan day (Android, rich menu, pilot users) not done.
+Items are removed once resolved (history lives in `docs/working-logs/`). Current logs: `docs/working-logs/2026-12-12-day7-browser-app.md`, `docs/working-logs/2026-12-12-day6-outlook-fix-guide.md`, `2026-12-09-day5-build.md`, `2026-12-08-day4-build.md`, `2026-12-08-day4-backend.md`, and `2026-12-07-day3-device-gate.md` for the open phone tests. Live: @11, spec v0.7, plan v0.7. Pilot planned Mon 14 Dec; Fri 11 plan day (Android, rich menu, pilot users) not done.
 
 ## Needs Implementation — team
+
+**Resume here (session 09 wind-down 12 Dec 14:45, 5-hour budget 87%, resets 18:10). Live @11. The tree holds unreviewed work for @12:**
+- [ ] 1. T70 front: warning card, contract day7 REV 05 I, mockup `docs/design/upload-warning-mockup-v0.1.html`. Red card for "no connection" and "failed". Show tp phone screenshots.
+- [ ] 2. T68 qa: one full review + run of T65 (read retry), T67, T69, T70, guide v0.3. Known: older day3 / day5 / day7 client tests still expect the old bar and don't accept the `beforeunload` dialog.
+- [ ] 3. T63 main: push, deploy @12, ping, `verify_day1.py`. Then tp: I19, I20.
+- [ ] No back teammate is running (closed at ~90% context); start a fresh one if needed.
 
 **Session 08 resumed to 95%: @10 deployed** (T46 admin alerts by LINE, T47 PDF polling, T50 new PDF layout; qa PASS offline).
 - [ ] Main + tp: look at one real PDF in the new layout (next completion, e.g. A once it can be signed). qa LOWs: `pdf_contract_no` no longer printed (decide); footer "Page 1/3" spacing; 0 photos impossible.
 
 Thu 10 build (contract `docs/contracts/day5-interface.md` REV 03) is done and **live @8** (9 Dec 11:14, + upload bar and test switch), qa PASS offline. Next for the team: Fri 11 (device matrix, Android first, fixes, quick guide, rich menu).
 - [ ] **Before the pilot:** tp runs `testEnd()`, test reports voided, `TestTools.gs` and its test sections in `verify_day5_backend.js` removed.
+- [ ] **After Monday's pilot starts: own web address (tp decided 12 Dec).** Step 1: a small test page on the chosen host that proves storage and login survive closing Safari and Chrome (needs tp: which host / domain). Step 2: spec v0.8 (changes D2): same screens on our address, Apps Script as the server through an API, login hand-over without a token in the URL, waiting photos kept, opening without signal. Step 3: contract + team. Not started.
+- [ ] **Premium UX (tp, 12 Dec, on the My reports screen): planned, plan v0.7 phase 2b,** together with the move to our own web address, so each screen is rebuilt once. First step: mockups in 2 directions, tp picks. Not started.
 - [ ] main: spec v0.8 after the Day 7 phone run. v0.7 §(lines 77, 401) still lists the LINE in-app browser as an entry point; Day 7 made Safari / Chrome the place the app runs. Until then `docs/contracts/day7-interface.md` wins on this point.
 - [ ] qa LOW: with the A4 file missing or not A4, every completion uses up 3 tries and tells people "PDF not ready" (ADMIN [Try again] fixes it).
 
@@ -20,7 +28,7 @@ Thu 10 build (contract `docs/contracts/day5-interface.md` REV 03) is done and **
 
 ## Needs Verification — after tp setup (main → qa)
 
-- [ ] Before the pilot: **Android** (does Capture open the camera directly or offer the gallery? GPS? LINE login?), login from full Safari, S7 "Send results". iPhone in LINE and Mac Chrome passed 7 Dec (log day2-spec-device-gate).
+- [ ] **Android: deferred by tp 12 Dec (no Android phone). When one is available, lead tp step by step in Thai, one step at a time** (checklist day7 A1–A5). A borrowed phone with its owner's LINE account also covers register → approve and the banner inside Android LINE (I1–I3). Not tested = an Android user in the pilot is the first test. Details: **Android** (does Capture open the camera directly or offer the gallery? GPS? LINE login?), login from full Safari, S7 "Send results". iPhone in LINE and Mac Chrome passed 7 Dec (log day2-spec-device-gate).
 - [ ] Day 2 checklist (`docs/qa/day2-device-checklist.md`): A1–A3, A6–A8, D1–D3 not reported yet; A4, A5 passed 7 Dec. `QA Vendor` (QAV) is a test row: set it Inactive in D3. If a save on Companies fails again, get a screenshot (A4 first answered "no", cause not known).
 - [ ] Live-only checks: runSetup + bootstrapAdmin refused for anonymous callers; a LINE name starting with `=` stays text; an `= + - @` string in an '@' column doesn't keep a visible apostrophe
 - [ ] Deferred by tp 2026-12-07 (no second LINE account for now): live register → approve / reject → LINE + email, and live report create / edit / renumber as a VENDOR. Until then these are tested offline only. Must be done before the pilot; the Wed 9 three-party run needs 3 accounts.
@@ -29,6 +37,9 @@ Thu 10 build (contract `docs/contracts/day5-interface.md` REV 03) is done and **
 ### Day 7 phone run (log day7-browser-app) — @11 deployed 12 Dec, start here
 
 - [ ] tp: `docs/qa/day7-device-checklist.md`, iPhone then Android. Most important: I3 (the button leaves LINE), I4 (login returns to Safari), I13 (PDF: all pages, new layout), I16 + I18 (Safari closed: still logged in? waiting photo kept?). If I16 / I18 fail → decision "Fix for lost waiting photos".
+  - Results so far (12 Dec, iPhone, @11): **I4, I12, I13, I14 PASS** (notice link opens Safari, login returns to it, all PDF pages show, Back works; this also closes 4.5). Report A signed by PTT 13:53, COMPLETED, PDF in 32 s. **I1-I3 PASS** (Open in browser leaves LINE). **I7, I8 PASS** (Safari capture: photo 14:11:20, on the server 14:11:32, GPS ±6 m; `PR-KP250+400-PIP-0001` "Day 7", DRAFT). **I16 FAIL: after closing Safari completely, tp had to log in again** (EVENT_LOG login 14:13:10), so the app's storage in Safari did not survive. **I18 FAIL: a photo taken in Airplane mode was gone after Safari was closed and reopened**; only the photo already uploaded was left. So both LINE and Safari lose waiting photos when fully closed (likely cause: the app runs inside Google's iframe, and Safari does not keep storage for embedded pages). Private tab not ruled out by tp's answer. Next: I19, I20, Android (A3, A4: Chrome may behave differently).
+  - 14:15: "Something went wrong on the server (reportGet)" once after reopening; Try again worked. Cause unknown (same kind as the Day 3 one). Executions page at 14:15 not checked. T65 = automatic retry of read calls.
+- [x] PDF look: new layout (mockup A) seen in a real PDF and accepted by tp 12 Dec 14:40; signature size stays. Goes live with @12. Still to see: line breaks with real Thai captions.
 - [ ] tp: read the Thai wording of `docs/guide/quick-guide-v0.2.md` (replaces v0.1).
 
 ### Day 6 checks (log day6-outlook-fix-guide) — @9 deployed 12 Dec
@@ -64,7 +75,7 @@ Thu 10 build (contract `docs/contracts/day5-interface.md` REV 03) is done and **
 
 - [ ] Day 5 defaults (log day5-build): ADMIN reopen / void tells the vendor; after COMPLETED it tells everyone who got the PDF.
 - [ ] Day 4 defaults (log day4-build): reject needs a signature; any vendor of the company may submit, only the creator asks for an edit code; ADMIN may reopen / void. Built this way unless tp changes them.
-- [ ] **Fix for lost waiting photos** (after the two tests): always-on warning "Don't close LINE until all photos are uploaded" (small; main suggests doing it first), and / or a capture page on our own web address (changes D2, risks Fri 11). Depends on how often vendors work with no signal.
+- [x] Lost waiting photos (lost in LINE and Safari, tests 7 + 12 Dec): **tp decided 12 Dec: pilot only where there is signal (warning at the top, Thai + English = day7 G, T67), then move the app's pages to our own web address.**
 
 - [ ] **RFI list as a read-only source (tp, 12 Dec; waiting for tp):** tp wants PhotoRpt to refer to the project's full RFI list (RFI number + status). The link tp sent was a `share.google` short link, which can't be opened on this network: the DNS sends it to the MDES blocked-site server (`illegal.mdes.go.th`, expired certificate). Content not seen. tp will send the full address (docs.google.com / drive.google.com / company site) or an exported Excel / CSV later. Then check, read-only: who can open it (the script runs as tp's account), columns (number, title, status, dates), unique numbers, how often it changes. Only after that: a spec change (pick from the list instead of typing, show the status). Not started.
 - [ ] Q1–Q4 (OPEN_QUESTIONS): RFI sample, owner account D17, logos/project/contract no., pilot participants

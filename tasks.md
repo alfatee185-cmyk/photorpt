@@ -108,7 +108,7 @@ Contract: `docs/contracts/day6-interface.md` REV 01.
 
 ## Day 7 — Sat 12 Dec 2026 (session 09)
 
-Contract: `docs/contracts/day7-interface.md` REV 01.
+Contract: `docs/contracts/day7-interface.md` REV 05.
 
 | ID | Owner | Task | Files | Status |
 |---|---|---|---|---|
@@ -119,3 +119,14 @@ Contract: `docs/contracts/day7-interface.md` REV 01.
 | T57 | front | C: quick guide v0.2 | docs/guide/quick-guide-v0.2.md | [x] qa PASS (offline), live @11 |
 | T58 | qa | Tests + review T54–T57; Day 7 device checklist | tests/*, docs/qa/* | [x] 70 backend + 122 client; PASS T54–T57 |
 | T59 | main | Push, pinned deploy, ping | — | [x] deployed @11, ping OK, 28 live checks OK |
+| T60 | main | Mockups; tp chose A, same photo size on every page; contract REV 02 E | docs/contracts/day7-interface.md | [x] |
+| T61 | back | E: PDF look = mockup A; `testPdfLook()` | src/Pdf.gs, src/TestTools.gs | [x] qa PASS (offline); pushed to HEAD, not deployed |
+| T62 | qa | Tests for E, rendered comparison with the mockup; review T61 | tests/* | [x] 151 PDF checks; PASS T61 |
+| T63 | main | Push, pinned deploy @12, ping; tp runs `testPdfLook` | — | [~] real PDF seen and accepted by tp 14:40 (31 s); deploy with T65, T67 |
+| T64 | back | Line breaks at Thai word boundaries (Intl.Segmenter if Apps Script has it) | src/Pdf.gs, src/TestTools.gs | [x] qa PASS; Apps Script has the Segmenter (testPdfLook 14:36) |
+| T65 | front | F: read calls retry once (contract REV 03) | src/ClientRpc.html | [~] built; review open |
+| T66 | qa | Tests + review T64, T65 | tests/* | [~] T64 PASS; T65 review open |
+| T67 | front | G, H: upload warning at the top, Thai + English; capture notice; guide v0.3 | src/ClientQueue, ClientCapture, App, Css .html, docs/guide/quick-guide-v0.3.md | [~] behaviour built; look replaced by T70 |
+| T68 | qa | Tests + review T67 | tests/*, docs/qa/* | [ ] one full run for T65, T67, T69, T70 = gate for @12 |
+| T69 | main | COMPLETED text centred in its chip (1.8 pt lower) | src/Pdf.gs | [~] in qa |
+| T70 | front | I: warning card, capture notice and button (mockup approved by tp) | src/*.html | [ ] next after 18:10 |
