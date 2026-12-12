@@ -826,7 +826,8 @@ section('flush: mail quota', function () {
   w.net.quota = 5;
   var r3 = fresh(w); must(submit5(w, r3)); w.mail.length = 0;
   var rq = request(w, r3);
-  check('edit codes still mail inside the reserve', rq.ok && w.mail.length === 3, J([rq.ok || rq, w.mail.length]));
+  w.net.lineCode = 500; w.mail.length = 0; w.tick(61000); rq = request(w, r3);
+  check('edit codes still mail inside the reserve (day 6: when LINE does not get through)', rq.ok && w.mail.length === 3, J([rq.ok || rq, w.mail.length]));
 });
 
 section('PDF: build, files, notices', function () {

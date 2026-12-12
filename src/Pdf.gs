@@ -1,8 +1,8 @@
 // ═══════════════════════════════════════════════════════
 // FILE    : Pdf.gs
 // PROJECT : PhotoRpt — GAS Backend
-// REV     : 03
-// DATE    : 09/12/2026 13:00
+// REV     : 04
+// DATE    : 12/12/2026 10:00
 // AUTHOR  : tp
 // SUMMARY : The archived A4 PDF (docs/contracts/day5-interface): JOBS rows,
 //           pdfBuild / pdfStatus / pdfGet / pdfEmail, the sweep's part, and
@@ -15,6 +15,7 @@
 // Rev 02 | 09/12/2026 11:00 | Contract REV 03: dead runs handled like build errors, admin_alert
 // Rev 03 | 09/12/2026 13:00 | qa: no Telegram when the report moved on; the notices after a
 //        |                  | build only use what is left of the run's time
+// Rev 04 | 12/12/2026 10:00 | T40 (day6 B): pdfEmail mail ends with mailFooter_()
 // ═══════════════════════════════════════════════════════
 
 var PDF_MAX_TRIES = 3;
@@ -348,7 +349,7 @@ function pdfEmail(token, data) {
       cache.put(key, String(Date.now()), 60);
     });
     var subject = '[PhotoRpt] Report ' + unq_(p.r.report_no) + ' PDF';
-    var body = noticeText_(p.r, 'PDF') + '\n' + qrUrl_(p.r), res = { status: 'SENT', error: '' };
+    var body = noticeText_(p.r, 'PDF') + '\n' + qrUrl_(p.r) + '\n\n' + mailFooter_(), res = { status: 'SENT', error: '' };
     try {
       if (MailApp.getRemainingDailyQuota() <= MAIL_RESERVE) res.status = 'QUOTA_DEFERRED';
       else MailApp.sendEmail(to, subject.slice(0, 150), body, { attachments: [p.file.getBlob()] });

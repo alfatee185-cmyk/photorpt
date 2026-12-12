@@ -693,21 +693,21 @@ section('edit code: request', function () {
   });
   check('no message, no event from the refused calls', w.sent.length === n && w.events(rep).length === ev);
   var r = request(w, rep);
-  check('request -> {sent_to, ttl_s: 600}', r.ok && J(Object.keys(r.data).sort()) === J(['sent_to', 'ttl_s']) && r.data.ttl_s === 600, J(r));
+  check('request -> {sent_to, sent_by, ttl_s: 600} (day 6)', r.ok && J(Object.keys(r.data).sort()) === J(['sent_by', 'sent_to', 'ttl_s']) && r.data.ttl_s === 600, J(r));
   var want = ['Admin Person', 'Anan Sinopec', 'Second Admin', 'Somsak Sinopec'];
   check('recipients = every ACTIVE ADMIN + active picked signers of the current step', r.ok && J(r.data.sent_to.slice().sort()) === J(want), J(r.data && r.data.sent_to));
-  check('nothing to the PTT signer, the vendor or the disabled admin', !msgsTo(w, w.ow).length && !msgsTo(w, w.vA).length && w.sent.length - n === 8, w.sent.length - n);
+  check('nothing to the PTT signer, the vendor or the disabled admin', !msgsTo(w, w.ow).length && !msgsTo(w, w.vA).length && w.sent.length - n === 4, w.sent.length - n);   /* day 6: LINE first, so 4 LINE and no mail */
   var codes = [w.admin, boss2, w.ct, w.ct2].map(function (u) { return codeOf(w, u); });
   check('each has their own 6-digit code', codes.every(function (c) { return /^\d{6}$/.test(c); }) && codes.filter(function (c, i) { return codes.indexOf(c) === i; }).length === 4, J(codes.map(function (c) { return c.length; })));
   var two = msgsTo(w, w.ct).slice(-2);
-  check('LINE and email carry the same code', two.length === 2 && two.every(function (m) { return m.text.indexOf(codes[2]) !== -1; }));
+  check('day 6: the code comes once, by LINE, and no email is sent', two.length === 1 && two[0].channel === 'line' && two[0].text.indexOf(codes[2]) !== -1 && !w.sent.slice(n).some(function (x) { return x.channel === 'email'; }));
   var m = msgsTo(w, w.ct).pop(), row = w.rowR(rep);
   check('message names report no, vendor, requester, reason', [String(row.report_no), 'Vendor Alpha', 'Vera Alpha', REASON].every(function (x) { return m.text.indexOf(x) !== -1; }), m.text.replace(/\d{6}/g, '######').replace(/https?:\S+/g, '[url]'));
   check('message: "valid 10 minutes" and what giving the code does', /valid (for )?10 minutes/i.test(m.text) && m.text.indexOf(VOID_SENTENCE) !== -1);
   check('REV 02 the message links to the report (qr_url)', m.text.indexOf(w.get(rep).qr_url) !== -1);
   check('subject holds no code', w.sent.slice(n).every(function (x) { return !/\d{6}/.test(x.subject); }));
   var logs = w.rows('NOTIFY_LOG').filter(function (x) { return x.event === 'edit_code'; });
-  check('NOTIFY_LOG: one edit_code row per channel and person', logs.length === 8, logs.length);
+  check('NOTIFY_LOG: one edit_code row per channel and person', logs.length === 8 && logs.filter(function (x) { return x.channel === 'email' && x.status === 'SKIPPED_LINE_SENT'; }).length === 4, logs.length);
   var e = w.events(rep, 'edit_code_request')[0];
   check('EVENT_LOG edit_code_request holds the reason and recipient ids', e && e.detail.indexOf(REASON) !== -1 && [w.admin, boss2, w.ct, w.ct2].every(function (u) { return e.detail.indexOf(u.id) !== -1; }), e && e.detail.slice(0, 200));
   check('messages are sent outside the lock', w.sent.slice(n).every(function (x) { return !x.lock; }));

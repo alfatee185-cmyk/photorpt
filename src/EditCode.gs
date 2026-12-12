@@ -1,8 +1,8 @@
 // ═══════════════════════════════════════════════════════
 // FILE    : EditCode.gs
 // PROJECT : PhotoRpt — GAS Backend
-// REV     : 02
-// DATE    : 08/12/2026 13:00
+// REV     : 03
+// DATE    : 12/12/2026 10:00
 // AUTHOR  : tp
 // SUMMARY : Reopen with a one-time code (D37, docs/contracts/day4-interface):
 //           editCodeRequest, editCodeUse. One code per person, kept as an HMAC
@@ -13,6 +13,8 @@
 // Rev 01 | 08/12/2026 09:00 | T24: initial creation
 // Rev 02 | 08/12/2026 13:00 | T24b: the request is dropped by revise_ after the report is saved,
 //        |                  | so the same code still works if that save failed
+// Rev 03 | 12/12/2026 10:00 | T40 (day6 A): LINE first, email only as backup; sent_by in the result;
+//        |                  | backup mail subject without "code"
 // ═══════════════════════════════════════════════════════
 
 var EDIT_CODE_TTL_S = 600;
@@ -75,7 +77,7 @@ function countRequest_(reportId, nowMs) {
 
 /* ======================= endpoints ======================= */
 
-/** editCodeRequest(token, {report_id, reason}) → {sent_to: [full_name], ttl_s} */
+/** editCodeRequest(token, {report_id, reason}) → {sent_to: [full_name], sent_by: {full_name: 'line'|'email'}, ttl_s} */
 function editCodeRequest(token, data) {
   return api_(token, ['VENDOR'], function (ctx) {
     var d = data || {};
@@ -98,17 +100,20 @@ function editCodeRequest(token, data) {
 
     /* outside the lock: LINE and mail are slow */
     var no = unq_(made.r.report_no), vendor = unq_(made.r.vendor_name);
-    var requester = unq_(ctx.user.full_name || ctx.user.display_name), link = qrUrl_(made.r), sentTo = [];
+    var requester = unq_(ctx.user.full_name || ctx.user.display_name), link = qrUrl_(made.r), sentTo = [], sentBy = {};
     var head = 'PhotoRpt: request to edit report ' + no + '\nVendor: ' + vendor + '\nRequested by: ' + requester +
       '\nReason: ' + made.reason;
     made.send.forEach(function (s) {
       var text = head + '\nCode: ' + s.code + ' (valid 10 minutes)\nIf you give this code to the requester: ' +
         'The report goes back to the vendor and all signatures are cancelled.';
-      if (notifyUser_(s.user, 'edit_code', 'Edit code for ' + no, text, { log_text: head, link: link })) {
-        sentTo.push(unq_(s.user.full_name || s.user.display_name));
+      var opt = { log_text: head, link: link, line_first: true };
+      if (notifyUser_(s.user, 'edit_code', 'Request to edit report ' + no, text, opt)) {
+        var name = unq_(s.user.full_name || s.user.display_name);
+        sentTo.push(name);
+        sentBy[name] = opt.by;
       }
     });
-    return { sent_to: sentTo, ttl_s: EDIT_CODE_TTL_S };
+    return { sent_to: sentTo, sent_by: sentBy, ttl_s: EDIT_CODE_TTL_S };
   });
 }
 

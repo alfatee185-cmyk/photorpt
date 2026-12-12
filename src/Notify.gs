@@ -1,8 +1,8 @@
 // ═══════════════════════════════════════════════════════
 // FILE    : Notify.gs
 // PROJECT : PhotoRpt — GAS Backend
-// REV     : 05
-// DATE    : 09/12/2026 11:00
+// REV     : 06
+// DATE    : 12/12/2026 10:00
 // AUTHOR  : tp
 // SUMMARY : Admin alerts over the Telegram Bot API; user notices by LINE push
 //           + email (notifyUser_). Every attempt (sent,
@@ -20,6 +20,8 @@
 //        |                  | key, mail reserve for edit codes, PDF attachment
 // Rev 05 | 09/12/2026 11:00 | Contract REV 03: stale checks by revision, sweep time budget,
 //        |                  | EVENT_LOG notice_lost
+// Rev 06 | 12/12/2026 10:00 | T40 (day6 A, B): notifyUser_ opt.line_first (mail only when LINE did not
+//        |                  | send; SKIPPED_LINE_SENT row), opt.by result; mailFooter_() on every mail
 // ═══════════════════════════════════════════════════════
 
 var NOTIFY_TAIL = 3000;              /* rows of NOTIFY_LOG the outbox looks at */
@@ -63,6 +65,9 @@ function adminTelegram_(event, text) {
  * opt.log_text is stored instead of text (for text that must not be kept),
  * opt.link replaces EXEC_URL. The link goes on the message only, never into
  * NOTIFY_LOG. Returns true when at least one channel was SENT.
+ * opt.line_first: LINE first; when it is SENT no email goes out and the email
+ * row is SKIPPED_LINE_SENT (only for a user with an address). opt.by (set by
+ * this function when given): 'line' | 'email' = the channel that got through.
  */
 function notifyUser_(user, event, subject, text, opt) {
   var sent = false;
@@ -71,12 +76,18 @@ function notifyUser_(user, event, subject, text, opt) {
     var link = o.link || prop_('EXEC_URL');
     var body = String(text) + (link ? '\n' + link : '');
     var res = linePush_(user, body);
-    sent = res.status === 'SENT';
+    var lineSent = res.status === 'SENT';
+    sent = lineSent;
+    if (lineSent) o.by = 'line';
     logNotify_('line', user.user_id, event, kept, res.status, res.error);
     var to = unq_(user.email);
     if (to) {
-      res = sendMail_(to, '[PhotoRpt] ' + subject, body);
-      sent = sent || res.status === 'SENT';
+      if (o.line_first && lineSent) {
+        res = { status: 'SKIPPED_LINE_SENT', error: '' };
+      } else {
+        res = sendMail_(to, '[PhotoRpt] ' + subject, body);
+        if (res.status === 'SENT') { sent = true; if (!lineSent) o.by = 'email'; }
+      }
       logNotify_('email', user.user_id, event, kept, res.status, res.error);
     }
   } catch (e) {
@@ -108,10 +119,15 @@ function linePush_(user, body, retryKey) {
   }
 }
 
+/** The last lines of every email (not LINE, not Telegram). */
+function mailFooter_() {
+  return 'If the link does not open when you tap it: open PhotoRpt in LINE (official account 5tp.photo-rpt), then To sign, or copy the link into Safari / Chrome.';
+}
+
 function sendMail_(to, subject, body) {
   try {
     if (MailApp.getRemainingDailyQuota() < 1) return { status: 'QUOTA_DEFERRED', error: '' };
-    MailApp.sendEmail(to, subject, body);
+    MailApp.sendEmail(to, subject, body + '\n\n' + mailFooter_());
     return { status: 'SENT', error: '' };
   } catch (e) {
     return { status: 'FAILED', error: (e && e.name) || 'Error' };
@@ -279,6 +295,7 @@ function noticePdf_(n, r) {
 /** Outbox mail: leaves MAIL_RESERVE of the quota; a failed attachment is dropped. */
 function outboxMail_(to, subject, body, pdf) {
   try {
+    body = body + '\n\n' + mailFooter_();
     if (MailApp.getRemainingDailyQuota() <= MAIL_RESERVE) return { status: 'QUOTA_DEFERRED', error: '' };
     if (pdf) {
       try { MailApp.sendEmail(to, subject, body, { attachments: [pdf] }); return { status: 'SENT', error: '' }; }

@@ -1,8 +1,8 @@
 <!--
   FILE    : ClientSign.html
   PROJECT : PhotoRpt — HtmlService client
-  REV     : 03
-  DATE    : 09/12/2026 10:00
+  REV     : 04
+  DATE    : 12/12/2026 10:00
   AUTHOR  : tp
   SUMMARY : Signing on the report detail: signature modal with our own signature
             pad, [Submit and sign], [Review and sign], Signatures block with
@@ -15,6 +15,7 @@
   Rev 02 | 08/12/2026 14:00 | T26: edit code, reopen / void, QR + landing, map; REV 03
                              hash_mismatch text and [Review and sign]
   Rev 03 | 09/12/2026 10:00 | T32: PDF block and [Print] on render; notifyFlush after submit / sign / reopen / void; Offline texts
+  Rev 04 | 12/12/2026 10:00 | T41: code-sent panel shows (LINE) / (email) per name from sent_by + check-LINE hint (contract day6 C)
 -->
 <div id="sm" class="modal" role="dialog" aria-modal="true" aria-labelledby="sm-title" hidden>
   <div class="modal-box">
@@ -420,7 +421,7 @@ var Actions = (function () {
     el('ad-reopen').hidden = !can.reopen || !!a;
     el('ad-void').hidden = !can['void'] || !!a;
     el('ad-form').hidden = !a;
-    el('ec-sent').textContent = sent ? 'Code sent to: ' + sent.names.join(', ') : '';
+    paintSent();
     el('ec-sent').hidden = !sent;
     paintLeft();
     if (tick) clearInterval(tick);
@@ -504,6 +505,24 @@ var Actions = (function () {
     }, { silent: true });
   }
 
+  function paintSent() {
+    var box = el('ec-sent');
+    var list = [];
+    var i, how, hint;
+    box.textContent = '';
+    if (!sent) return;
+    for (i = 0; i < sent.names.length; i++) {
+      how = sent.by && sent.by[sent.names[i]];
+      list.push(how === 'line' ? sent.names[i] + ' (LINE)' : (how === 'email' ? sent.names[i] + ' (email)' : sent.names[i]));
+    }
+    box.appendChild(document.createTextNode('Code sent to: ' + list.join(', ')));
+    hint = document.createElement('span');
+    hint.className = 'muted';
+    hint.style.display = 'block';
+    hint.textContent = 'Ask them to check LINE. If they got it by email, it may be in Junk or Deleted Items.';
+    box.appendChild(hint);
+  }
+
   function request(ev) {
     var reason = Ui.trim(el('ec-reason').value);
     ev.preventDefault();
@@ -515,7 +534,7 @@ var Actions = (function () {
       busy = false;
       if (res.ok && res.data) {
         names = res.data.sent_to || [];
-        sent = names.length ? { names: names, until: Date.now() + (res.data.ttl_s || 600) * 1000 } : null;
+        sent = names.length ? { names: names, until: Date.now() + (res.data.ttl_s || 600) * 1000, by: res.data.sent_by || null } : null;
         panel = names.length ? 'code' : '';
         none = !names.length;
         el('ec-reason').value = '';

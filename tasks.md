@@ -92,8 +92,8 @@ Contract: `docs/contracts/day6-interface.md` REV 01.
 | ID | Owner | Task | Files | Status |
 |---|---|---|---|---|
 | T39 | main | Day 6 contract | docs/contracts/day6-interface.md, tasks.md | [x] |
-| T40 | back | Edit code LINE first + backup-mail subject + `sent_by`; `mailFooter_` on every email (contract A, B) | src/*.gs | [ ] |
-| T41 | front | Code-sent panel with channel per name (contract C) | src/ClientSign.html | [ ] |
+| T40 | back | Edit code LINE first + backup-mail subject + `sent_by`; `mailFooter_` on every email (contract A, B) | src/*.gs | [x] qa PASS (offline), live @9 |
+| T41 | front | Code-sent panel with channel per name (contract C) | src/ClientSign.html | [x] qa PASS (offline), live @9 |
 | T42 | front | 1-page quick guide, Thai (contract D) | docs/guide/quick-guide-v0.1.md | [ ] after T41 |
-| T43 | qa | Tests from the contract; review T40–T42 | tests/*, docs/qa/* | [ ] |
-| T44 | main | Push, pinned deploy @9, ping | — | [ ] after T43 PASS |
+| T43 | qa | Tests from the contract; review T40–T42 | tests/*, docs/qa/* | [~] 56 backend + 27 client; PASS T40, T41; T42 review pending |
+| T44 | main | Push, pinned deploy @9, ping | — | [x] deployed @9, ping + 28 live checks OK |
