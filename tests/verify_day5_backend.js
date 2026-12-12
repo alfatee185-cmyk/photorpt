@@ -1114,7 +1114,8 @@ section('PDF: page frame, photo grid, sign-off strip', function () {
   check('"#n" and caption under every photo', !missCap.length, J(missCap));
   var order = photos.map(function (p, i) { return textsOf(pages[Math.floor(i / 6)]).some(function (e) { return e.text === '#' + (i + 1); }); });
   check('#n is on the page of its photo', order.every(Boolean), J(order));
-  check('captured time + lat, lon ±m; "No GPS" when missing (once)', /13\.7\d*, ?100\.5\d* ±8/.test(caps) && (caps.match(/No GPS/g) || []).length === 1 && /Dec 2026 \d{2}:\d{2} · /.test(caps), caps.slice(0, 300));
+  /* day 7 D: the date / GPS line under a photo is gone (it is burned into the picture); flags are checked in verify_day7 */
+  check('no date / GPS line under the photos; the one photo without GPS says "No GPS" once', !/±/.test(caps.split('Comments')[0].replace(/^Location.*$/gm, '')) && !/Dec 2026 \d{2}:\d{2} · \d/.test(caps) && (caps.match(/No GPS/g) || []).length === 1, caps.slice(0, 300));
   var capBelow = [];
   pages.forEach(function (p, n) { photosOf(p).forEach(function (e, k) { var t = textsOf(p).filter(function (x) { return x.text === '#' + (n * 6 + k + 1); })[0]; if (!t || vis(t).t < e.t + e.h - 0.5) capBelow.push(n * 6 + k + 1); }); });
   check('the caption line is below its photo', !capBelow.length, J(capBelow));

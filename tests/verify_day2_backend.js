@@ -807,7 +807,8 @@ section('notifyUser_', function () {
   try { body = JSON.parse(f.opts.payload); } catch (e) { /* checked below */ }
   check('LINE push: POST to /v2/bot/message/push with bearer LINE_MSG_TOKEN, JSON to line_user_id', f.url === 'https://api.line.me/v2/bot/message/push' && String(f.opts.method).toLowerCase() === 'post' &&
     (f.opts.headers || {}).Authorization === 'Bearer LINETOKEN-SECRET-123' && /json/.test(f.opts.contentType || '') && body.to === 'Uline123' && body.messages && body.messages[0].type === 'text', J(f).slice(0, 250));
-  check('LINE message ends with EXEC_URL', !!(body.messages && body.messages[0].text.trim().slice(-w.props.EXEC_URL.length) === w.props.EXEC_URL));
+  var lineLink = w.props.EXEC_URL + (w.props.EXEC_URL.indexOf('?') < 0 ? '?' : '&') + 'openExternalBrowser=1';   /* day 7 A */
+  check('LINE message ends with EXEC_URL + openExternalBrowser=1', !!(body.messages && body.messages[0].text.trim().slice(-lineLink.length) === lineLink));
   check('email: to the address, subject [PhotoRpt] …, body has EXEC_URL then the day 6 footer', r.mails.length === 1 && r.mails[0].to === 'to@u.test' && r.mails[0].subject.indexOf('[PhotoRpt] ') === 0 && r.mails[0].body.indexOf(w.props.EXEC_URL) !== -1 && r.mails[0].body.trim().slice(-w.g.mailFooter_().length) === w.g.mailFooter_() && r.mails[0].body.indexOf(w.props.EXEC_URL) < r.mails[0].body.indexOf(w.g.mailFooter_()), J(r.mails).slice(0, 120));
   r = run({ line_friend: 'FALSE' });
   check('not a friend -> SKIPPED_NOT_FRIEND, no push, email still sent', !r.threw && r.line.status === 'SKIPPED_NOT_FRIEND' && !r.fetches.length && r.email.status === 'SENT', J(r.rows));

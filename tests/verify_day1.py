@@ -186,6 +186,33 @@ def visible_text_hits(frame, words):
         return words.filter(function (w) { return t.indexOf(w) !== -1; }); }""", words)
 
 
+def banner_state(frame):
+    """The day 7 'inside LINE' banner #lb as it is on the page now. visible = really laid out, not just the attribute."""
+    return frame.evaluate("""() => { var b = document.getElementById('lb'); if (!b) return { found: false };
+        var a = document.getElementById('lb-open');
+        function seen(e) { return !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden'; }
+        return { found: true, visible: seen(b), link_visible: seen(a), text: b.innerText.replace(/\\s+/g, ' ').trim(),
+                 link_text: a ? a.textContent.trim() : '', href: a ? a.getAttribute('href') || '' : '',
+                 target: a ? a.getAttribute('target') || '' : '' }; }""")
+
+
+def banner_link_problems(b):
+    """Names of what is wrong with the banner link. Never returns the URL."""
+    u = urllib.parse.urlsplit(b.get("href", ""))
+    bad = []
+    if not b.get("link_visible") or b.get("link_text") != "Open in browser":
+        bad.append("no visible 'Open in browser' link")
+    if b.get("target") != "_top":
+        bad.append("target is not _top")
+    if u.scheme + "://" + u.netloc + u.path != EXEC.split("?")[0]:
+        bad.append("link is not PHOTORPT_EXEC_URL")
+    if urllib.parse.parse_qsl(u.query, keep_blank_values=True) != [("openExternalBrowser", "1")]:
+        bad.append("query is not exactly openExternalBrowser=1 once (a token or extra parameter?)")
+    if u.fragment or re.search(r"[0-9a-f]{32}\.[0-9a-f]{64}", b.get("href", "")):
+        bad.append("token or fragment in the link")
+    return bad
+
+
 def check_desktop(browser):
     ctx, page = new_page(browser, "desktop", UA_DESKTOP, {"width": 1280, "height": 800}, False)
     if goto(page, EXEC, "2 desktop"):
@@ -196,10 +223,14 @@ def check_desktop(browser):
             check("2 LINE anchor target=_top", line["target"] == "_top", "target=%r" % line["target"])
             check_oauth_href("2 LINE", line, "https://access.line.me/oauth2/v2.1/authorize", "L",
                              ["openid", "profile"])
-            check("2 Login has NO Google and NO Open-in-browser (REV 04)",
-                  not visible_text_hits(frame, ["google", "open in browser"]) and
-                  not [a for a in anchors(frame) if "google" in a["text"].lower() or "open in browser" in a["text"].lower()],
-                  visible_text_hits(frame, ["google", "open in browser"]))
+            b = banner_state(frame)
+            shown = [a for a in anchors(frame) if a["visible"] and "open in browser" in a["text"].lower()]
+            hits = visible_text_hits(frame, ["google", "open in browser"])
+            google = [a for a in anchors(frame) if "google" in a["text"].lower()]
+            check("2 Login, normal browser: NO Google; LINE banner #lb is in the page but NOT visible (day7 B)",
+                  b["found"] and not b["visible"] and not b["link_visible"] and not shown and not hits and not google,
+                  "" if b["found"] and not b["visible"] and not hits and not shown and not google else
+                  "found=%s visible=%s text hits=%s google links=%d" % (b["found"], b.get("visible"), hits, len(google)))
             check("2 Login: spike buttons present", frame.evaluate(
                 "() => !!document.querySelector('#view-login .open-s1') && !!document.querySelector('#view-login .open-s7')"))
             check_rpc(frame)
@@ -246,9 +277,14 @@ def check_line_ua(browser):
         frame, _ = wait_frame(page, login_ready)
         if check("3 LINE UA: Login view with LINE link", frame is not None):
             page.wait_for_timeout(1500)
-            check("3 LINE UA: no Google, no 'Open in browser' (LINE Login works everywhere)",
-                  not visible_text_hits(frame, ["google", "open in browser"]),
-                  visible_text_hits(frame, ["google", "open in browser"]))
+            b = banner_state(frame)
+            bad = [] if b["found"] and b.get("visible") else ["banner #lb not visible"]
+            if b["found"]:
+                bad += banner_link_problems(b)
+            if visible_text_hits(frame, ["google"]) or [a for a in anchors(frame) if "google" in a["text"].lower()]:
+                bad.append("Google on the page")
+            check("3 LINE UA: no Google; banner visible, link _top with openExternalBrowser=1 once and no token (day7 B)",
+                  not bad, ", ".join(bad))
         else:
             diag(page)
         shot(page, "02_lineua_login")

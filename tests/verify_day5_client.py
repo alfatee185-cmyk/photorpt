@@ -701,7 +701,6 @@ def s_print_qr(br):
 # ---------------------------------------------------------------- REV 04 / 05: upload bar (T35)
 
 WARN_PAGE = "Don't close this page until all photos are uploaded."
-WARN_LINE = "Don't close LINE until all photos are uploaded."
 LINE_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Safari Line/13.1.0"
 # the bar = the fixed element that holds one of its texts
 BAR_JS = r"""() => { var re = /Don't close|All photos uploaded|need(s)? attention/, all = document.body.getElementsByTagName('*'), i, e;
@@ -789,9 +788,9 @@ def s_upload_bar(br):
     ui.done_("bar progress")
 
     ui = queued(br, ["l one"], ua=LINE_UA)
-    check("in LINE: 'Don't close LINE ...'", WARN_LINE in bar_text(ui), bar_text(ui))
+    check("in LINE (day 7 C): the same 'Don't close this page ...'", WARN_PAGE in bar_text(ui) and "close LINE" not in bar_text(ui), bar_text(ui))
     release(ui, ms=500)
-    check("in LINE: 'You can close LINE.'", "All photos uploaded. You can close LINE." in bar_text(ui), bar_text(ui))
+    check("in LINE (day 7 C): 'You can close this page.'", "All photos uploaded. You can close this page." in bar_text(ui), bar_text(ui))
     ui.done_("bar LINE")
 
     for err, label in (("net", "offline"), ("Busy", "Busy"), ("ServerError", "ServerError")):

@@ -8,7 +8,7 @@
 var d5 = require('fs').readFileSync(require('path').join(__dirname, 'verify_day5_backend.js'), 'utf8');
 eval(d5.slice(0, d5.indexOf("section('setup, schema, public names'")));
 
-var FOOTER = 'If the link does not open when you tap it: open PhotoRpt in LINE (official account 5tp.photo-rpt), then To sign, or copy the link into Safari / Chrome.';
+var FOOTER = 'If the link does not open when you tap it: copy the link into Safari or Chrome, or open PhotoRpt there and tap To sign.';   /* day 7 C */
 function endsWith(s, t) { s = String(s); return s.length >= t.length && s.slice(s.length - t.length) === t; }
 function userRow(w, u) { return w.row('USERS', 'user_id', u.id); }
 function logOf(w, ev, since) { return w.rows('NOTIFY_LOG').slice(since || 0).filter(function (x) { return x.event === ev; }); }

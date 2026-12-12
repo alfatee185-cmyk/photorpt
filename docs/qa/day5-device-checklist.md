@@ -47,9 +47,9 @@ Before every role change: no upload bar, or it says **All photos uploaded** (pho
 
 | # | Do | Expect |
 |---|---|---|
-| 2.1 | New report `QA run A`. Take **7 photos**: one with a long Thai caption, one with location off | A bar: "Uploading photos: n of m", and "Don't close LINE until all photos are uploaded." |
+| 2.1 | New report `QA run A`. Take **7 photos**: one with a long Thai caption, one with location off | A bar: "Uploading photos: n of m", and "Don't close this page until all photos are uploaded." |
 | 2.2 | While it uploads, go to Home and back | The bar stays. It does not hide any button |
-| 2.3 | Wait | "All photos uploaded. You can close LINE.", then the bar goes away |
+| 2.3 | Wait | "All photos uploaded. You can close this page.", then the bar goes away |
 | 2.4 | Airplane mode on, Wi-Fi off. Take 1 more photo, save it | "No connection. 0 of 1 uploaded, the rest will continue by itself." |
 | 2.5 | Signal on, wait up to 1 minute | The photo uploads by itself. Then delete that photo, so A has 7 again |
 | 2.6 | Tap a photo, then **Next** and **Previous**. Then **Show map** | Captions right; one numbered pin per photo with GPS, in the right place |
@@ -87,8 +87,8 @@ Before every role change: no upload bar, or it says **All photos uploaded** (pho
 | 3.1 | Log of the run | "... picked as SINOPEC signer on 2 waiting report(s)" (more if you have older ones) |
 | 3.2 | Home | **To sign (2)** or more |
 | 3.3 | Open A, **Review and sign** | Three choices, none selected. **Cancel** |
-| 3.4 | PC: sheet `REPORTS`, add `x` to the title of A. Reload A, **Review and sign**, Accept, tick, draw, Save | "This report no longer matches what was signed. Contact the admin." |
-| 3.5 | PC: put the old title back. Reload A, **Review and sign**, "Accept with comment", no comment, Save | Refused: comment needed |
+| 3.4 | PC: sheet `REPORTS`, find A. **First write down its title exactly**: ______________ . Then add `x` to the title. Reload A, **Review and sign**, Accept, tick, draw, Save | "This report no longer matches what was signed. Contact the admin." |
+| 3.5 | PC: put the old title back. **Before you go on, check that the title cell in `REPORTS` is exactly what you wrote down in 3.4** (no `x`, no extra space). If not, A cannot be signed at all. Then reload A, **Review and sign**, "Accept with comment", no comment, Save | Refused: comment needed |
 | 3.6 | Write a Thai comment, Save | "Waiting for PTT / WTL"; your comment is shown |
 | 3.7 | Open B, **Review and sign**, Accept, Save | "Waiting for PTT / WTL" |
 | 3.8 | Email | For each report: "waiting for your signature" and "was accepted by Sinopec" |

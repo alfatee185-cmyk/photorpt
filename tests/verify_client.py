@@ -92,9 +92,10 @@ def main():
             txt = read(f[:-5])
             check("no literal // in %s" % f, "//" not in txt, [l.strip()[:80] for l in txt.splitlines() if "//" in l][:2])
     app = read("App") + read("ClientApp") + read("ClientRpc")
-    check("source: no Google button / Open-in-browser / invite code left",
-          not re.search(r"login-google|login-external|Log in with Google|Open in browser|openExternalBrowser|page=join", app),
-          re.findall(r"login-google|login-external|Log in with Google|Open in browser|openExternalBrowser|page=join", app)[:3])
+    # day 7 B brings "Open in browser" back (banner inside LINE, checked in verify_day7_client.py)
+    check("source: no Google button / old external-login button / invite code left",
+          not re.search(r"login-google|login-external|Log in with Google|page=join", app),
+          re.findall(r"login-google|login-external|Log in with Google|page=join", app)[:3])
     r = subprocess.run(["node", os.path.join(SRC, "..", "tools", "es5check.js")], capture_output=True, text=True)
     check("tools/es5check.js passes", r.returncode == 0, (r.stdout + r.stderr)[-200:])
 
