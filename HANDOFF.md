@@ -1,15 +1,12 @@
 # HANDOFF.md — PhotoRpt pending work
 
-Items are removed once resolved (history lives in `docs/working-logs/`). Current logs: `docs/working-logs/2026-12-12-day6-outlook-fix-guide.md`, `2026-12-09-day5-build.md`, `2026-12-08-day4-build.md`, `2026-12-08-day4-backend.md`, and `2026-12-07-day3-device-gate.md` for the open phone tests. Live: @9, spec v0.7, plan v0.6. Pilot planned Mon 14 Dec; Fri 11 plan day (Android, rich menu, pilot users) not done.
+Items are removed once resolved (history lives in `docs/working-logs/`). Current logs: `docs/working-logs/2026-12-12-day6-outlook-fix-guide.md`, `2026-12-09-day5-build.md`, `2026-12-08-day4-build.md`, `2026-12-08-day4-backend.md`, and `2026-12-07-day3-device-gate.md` for the open phone tests. Live: @10, spec v0.7, plan v0.6. Pilot planned Mon 14 Dec; Fri 11 plan day (Android, rich menu, pilot users) not done.
 
 ## Needs Implementation — team
 
-**WIP from session 08 wind-down (not deployed; live = @9).** Order:
-- [ ] T47 MED (front): in `ClientPrint.html` `render()`, on READY / FAILED set `cur.done = true` and clear the timer, as `take()` does. Failing check: "reopening onto FAILED shows it; no endless polling" (`verify_day6_client.py`). Main: confirm the qa LOW (give-up ≈ 11 min after a lost build answer).
-- [ ] T51 (qa): rewrite the 16 stale PDF layout assertions in `verify_day5_backend.js` for the new layout (contract day6 REV 03 G + corrections), review T50 (`Pdf.gs` REV 06).
-- [ ] Main: render one PDF with the new layout (ADMIN [Try again] on C, or a new completion) and show tp before deploying.
-- [ ] Main: deploy @10 (T46 PASS + T47 + T50), ping, live checks.
-- [ ] back: editor-only `testHashWhy(reportNo)` (see Needs Verification, HIGH).
+**Session 08 resumed to 95%: @10 deployed** (T46 admin alerts by LINE, T47 PDF polling, T50 new PDF layout; qa PASS offline).
+- [ ] Main + tp: look at one real PDF in the new layout (next completion, e.g. A once it can be signed). qa LOWs: `pdf_contract_no` no longer printed (decide); footer "Page 1/3" spacing; 0 photos impossible.
+- [ ] tp: run `testHashWhy` in the editor, paste the Execution log → find A's hash_mismatch cause.
 
 Thu 10 build (contract `docs/contracts/day5-interface.md` REV 03) is done and **live @8** (9 Dec 11:14, + upload bar and test switch), qa PASS offline. Next for the team: Fri 11 (device matrix, Android first, fixes, quick guide, rich menu).
 - [ ] **Before the pilot:** tp runs `testEnd()`, test reports voided, `TestTools.gs` and its test sections in `verify_day5_backend.js` removed.

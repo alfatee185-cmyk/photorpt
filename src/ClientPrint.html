@@ -1,8 +1,8 @@
 <!--
   FILE    : ClientPrint.html
   PROJECT : PhotoRpt — HtmlService client
-  REV     : 03
-  DATE    : 12/12/2026 12:00
+  REV     : 04
+  DATE    : 12/12/2026 15:00
   AUTHOR  : tp
   SUMMARY : PdfBox = the PDF block on the report detail (build, wait, download,
             email). PrintView = the A4 print view of a report, same page order as
@@ -12,6 +12,8 @@
   Rev 01 | 09/12/2026 10:00 | Initial creation (T32)
   Rev 02 | 09/12/2026 15:00 | T35: no upload bar in the print view
   Rev 03 | 12/12/2026 12:00 | T47: pdfStatus keeps polling while pdfBuild runs; timer kept off screen; poll on render and visibilitychange (day6 F)
+  Rev 04 | 12/12/2026 12:30 | T47 qa MED: render() sets cur.done and clears the timer on READY / FAILED
+  Rev 04 | 12/12/2026 15:00 | T47 fix: render() of a READY / FAILED report (no build in flight) sets done and clears the timer
 -->
 <style>
   @page { size: A4; margin: 12mm; }
@@ -218,13 +220,14 @@ var PdfBox = (function () {
 
   /* poll again at once (report shown again, LINE back in front) */
   function refresh() {
-    if (!cur || cur.done || !onScreen()) return;
+    if (!cur || cur.done) return;
     if ((status() === 'READY' || status() === 'FAILED') && !building[key(cur)]) return;
     clearTimeout(cur.timer);
     cur.timer = null;
     cur.gaveUp = false;
     cur.until = Date.now() + POLL_FOR_MS;
-    tick();
+    /* next turn: the report view may not be the current screen yet while render() runs */
+    cur.timer = setTimeout(tick, 0);
     paint();
   }
 
@@ -247,9 +250,15 @@ var PdfBox = (function () {
     }
     cur.report = r;
     s = status();
+    if ((s === 'READY' || s === 'FAILED') && !building[key(cur)]) {
+      cur.done = true;
+      clearTimeout(cur.timer);
+      cur.timer = null;
+      cur.gaveUp = false;
+    }
     if ((s !== 'READY' && s !== 'FAILED') || building[key(cur)]) {
       if (!building[key(cur)] && s === 'PENDING' && !cur.asked) { build(); return; }
-      if (same) { refresh(); return; }
+      if (same || building[key(cur)]) { refresh(); return; }
       poll();
     }
     paint();

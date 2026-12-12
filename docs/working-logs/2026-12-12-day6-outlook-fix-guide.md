@@ -84,6 +84,12 @@ Session end: tp asked where to resume. Run 3 (`testSinopec`) was PASS on 9 Dec; 
 - **T50 (back, Pdf.gs REV 06):** new layout built; not reviewed and never rendered. 16 old day5 layout assertions are stale (T51).
 - **Wind-down** at 80% of the 5-hour budget (12 Dec ~11:57). WIP commit; live stays **@9**.
 
+## Part 3: resumed to 95% (tp)
+
+- qa replaced (context full, lost connection) by a fresh qa. T51: 34 new PDF layout checks; T50 PASS (LOW: contract no. not printed, "Page 1/3" spacing, 0 photos impossible). T47 MED fixed, PASS (REV 04 bumped by main).
+- T52 (back, TestTools.gs REV 04): `testHashWhy()`, editor-only. back's suspect: `inspection_at` (and `vendor_name`) are not in TEXT_COLS, so Sheets may turn them into a Date and the read-back can differ. Counter-evidence: gviz showed A's inspection_at as the ISO text.
+- clasp push 35 files; pinned deploy **@10**, ping 200, verify_day1 28/28.
+
 ## Next Steps
 
 - [ ] tp: resume the one-person run at 4.1 (`testPtt`); on 4.2 / 4.7 mails, check the "If the link does not open…" line (proves @9)

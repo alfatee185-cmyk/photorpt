@@ -1,8 +1,8 @@
 // ═══════════════════════════════════════════════════════
 // FILE    : TestTools.gs
 // PROJECT : PhotoRpt — GAS Backend
-// REV     : 03
-// DATE    : 09/12/2026 15:30
+// REV     : 04
+// DATE    : 12/12/2026 18:00
 // AUTHOR  : tp
 // SUMMARY : TEMPORARY — delete this file before the pilot. Lets the one LINE
 //           account of the tester play every role (docs/contracts/day5-interface
@@ -16,6 +16,7 @@
 // Rev 01 | 09/12/2026 14:00 | T36: initial creation
 // Rev 02 | 09/12/2026 15:00 | Contract REV 05: testEnd also removes the test users' watcher rows
 // Rev 03 | 09/12/2026 15:30 | testAdmin / testEnd set party OWNER again, as tp's ADMIN row had it
+// Rev 04 | 12/12/2026 18:00 | T52: testHashWhy (read-only diagnostic of hash_mismatch)
 // ═══════════════════════════════════════════════════════
 
 /* role → company name. */
@@ -173,4 +174,64 @@ function testSwitch_(name, role, end) {
     logEvent_(testerId, 'test_switch', 'USER', testerId, { run: name, role: role });
     console.log(name + ': ' + unq_(y.u.full_name || y.u.display_name) + ' is now ' + role + ' (' + TEST_ROLES[role] + ')' + note);
   });
+}
+
+/* ======================= T52: why does the hash not match? ======================= */
+
+var HASH_FIELDS = ['report_id', 'report_no', 'rev', 'company_id', 'vendor_name', 'station_kp', 'system_package',
+  'discipline', 'title', 'remarks', 'inspection_at', 'rfi_id', 'rfi_no'];
+var HASH_ID_FIELDS = ['report_id', 'company_id', 'rfi_id'];      /* length only, never the value */
+
+function hashKind_(v) {
+  return v instanceof Date ? 'Date' : (v === null ? 'null' : typeof v);
+}
+
+/**
+ * Read-only. For every live report in PENDING_* with a stored content_hash: stored
+ * vs computed hash (12 chars), every hashed field's type / length / text, every
+ * live photo's seq / caption type / lengths, the cell number formats and the
+ * spreadsheet time zone, and whether the stored hash is found when inspection_at
+ * is shifted by a second or by whole hours. Editor only. Prints no user data.
+ */
+function testHashWhy() {
+  if (!isEditorCall_()) {
+    console.warn('testHashWhy refused: not run by the script owner from the editor');
+    return;
+  }
+  var t = readTab_('REPORTS'), C = COL_('REPORTS'), photoVals = readTab_('PHOTOS').values;
+  var ss = db_();
+  Logger.log('spreadsheet time zone: ' + ss.getSpreadsheetTimeZone() + ' | script time zone: ' + Session.getScriptTimeZone());
+  for (var i = 1; i < t.values.length; i++) {
+    var r = objFrom_('REPORTS', t.values[i]);
+    if (!r.report_id || isDeleted_(r) || String(r.status).indexOf('PENDING_') !== 0 || !cellText_(r.content_hash)) continue;
+    var photos = livePhotos_(photoVals, r.report_id), stored = cellText_(r.content_hash);
+    var now = contentHash_(r, photos);
+    Logger.log('== ' + cellText_(r.report_no) + ' | status ' + r.status + ' | stored ' + stored.slice(0, 12) +
+      ' | computed ' + now.slice(0, 12) + ' | ' + (stored === now ? 'MATCH' : 'MISMATCH'));
+    HASH_FIELDS.forEach(function (f) {
+      var v = r[f], txt = cellText_(v), cell = t.sheet.getRange(i + 1, C[f] + 1);
+      var shown = HASH_ID_FIELDS.indexOf(f) !== -1 ? '(id)' : JSON.stringify(txt);
+      Logger.log('  ' + f + ': ' + hashKind_(v) + ' len ' + txt.length + ' text ' + shown + ' | numberFormat "' +
+        cell.getNumberFormat() + '" | display ' + (HASH_ID_FIELDS.indexOf(f) !== -1 ? '(id)' : JSON.stringify(cell.getDisplayValue())));
+    });
+    var ins = r.inspection_at;
+    if (ins instanceof Date) Logger.log('  inspection_at ms ' + ins.getTime() + ' (fraction ' + (ins.getTime() % 1000) + ')');
+    photos.forEach(function (e) {
+      var p = e.p;
+      Logger.log('  photo seq ' + p.seq + ': caption ' + hashKind_(p.caption) + ' len ' + cellText_(p.caption).length +
+        ' | file_id ' + hashKind_(p.file_id) + ' len ' + cellText_(p.file_id).length);
+    });
+    if (stored !== now && ins instanceof Date) {
+      var found = [], deltas = [-2000, -1000, 1000, 2000], h;
+      for (h = -14; h <= 14; h++) if (h) deltas.push(h * 3600000);
+      deltas.forEach(function (dm) {
+        var r2 = {}, k;
+        for (k in r) if (r.hasOwnProperty(k)) r2[k] = r[k];
+        r2.inspection_at = new Date(ins.getTime() + dm);
+        if (contentHash_(r2, photos) === stored) found.push(dm / 1000 + ' s');
+      });
+      Logger.log('  stored hash found when inspection_at is shifted by: ' + (found.length ? found.join(', ') : 'none'));
+    }
+  }
+  Logger.log('testHashWhy done');
 }

@@ -1011,7 +1011,40 @@ section('PDF: pdfEmail', function () {
   check('... and it is not claimed later', !w.mail.length, w.mail.length);
 });
 
-section('PDF: page content', function () {
+/* ---- PDF layout (contract day6 REV 03 section G + corrections). Fake Slides: text boxes carry 7.2 pt padding on every side. ---- */
+var PAD = 7.2, FOOT_H = 10;
+function vis(e) { return e.kind === 'text' ? { l: e.l + PAD, t: e.t + PAD, w: e.w - 2 * PAD, h: e.h - 2 * PAD } : { l: e.l, t: e.t, w: e.w, h: e.h }; }
+function isFull(e) { return e.kind === 'shape' && e.l < 1 && e.w > W - 1; }                 /* the navy band */
+function stripBoxes(p) { return p.filter(function (e) { return e.kind === 'shape' && Math.abs(e.h - 72) < 0.5 && e.w > 100 && e.w < 250; }); }
+function footerOf(p, hash) { return textsOf(p).filter(function (e) { return e.text.indexOf(hash) !== -1; })[0]; }
+function cellsOf(p) { return p.filter(function (e) { return e.kind === 'shape' && e.w > 200 && e.w < 300 && e.h > 100; }); }
+function photosOf(p) { return imagesOf(p).filter(function (e) { return !isGif(e) && e.h > 27; }); }
+function sigsOf(p) { return imagesOf(p).filter(function (e) { return !isGif(e) && e.h <= 27 && e.iw === 600; }); }
+function pageProblems(pages, row) {
+  var hash = String(row.content_hash).slice(0, 12), out = [];
+  pages.forEach(function (p, n) {
+    var tag = 'p' + (n + 1), band = p.filter(isFull)[0], f = footerOf(p, hash), qrs = imagesOf(p).filter(isGif), strip = stripBoxes(p);
+    if (!band || Math.abs(band.t) > 0.5 || band.h < 25) out.push(tag + ' no header band');
+    if (!textsOf(p).some(function (e) { return e.text === 'INSPECTION PHOTO REPORT'; })) out.push(tag + ' no title');
+    if (qrs.length !== 1 || qrs[0].w < 72 - 0.01 || Math.abs(qrs[0].w - qrs[0].h) > 0.5) out.push(tag + ' QR ' + J(qrs.map(function (q) { return [q.w, q.h]; })));
+    if (strip.length !== 3) out.push(tag + ' sign-off boxes ' + strip.length);
+    if (!f || !new RegExp('Page ' + (n + 1) + ' ?/ ?' + pages.length + '\\b').test(f.text) || f.text.indexOf(row.report_no) === -1 || !/Rev \d+/.test(f.text)) out.push(tag + ' footer ' + (f && f.text));
+    if (!f || !strip.length) return;
+    var fv = vis(f), stripTop = Math.min.apply(null, strip.map(function (s) { return s.t; })), stripBot = Math.max.apply(null, strip.map(function (s) { return s.t + s.h; }));
+    if (stripBot > fv.t + 0.5) out.push(tag + ' strip overlaps footer');
+    p.forEach(function (e) {
+      var v = vis(e);
+      if (e === f || e === band) return;
+      var inStrip = v.t >= stripTop - 0.5;                                       /* strip box, its texts, its signature */
+      if (inStrip) { if (v.t + v.h > fv.t + 0.5 && e.kind !== 'text') out.push(tag + ' strip item hits footer'); }
+      else if (v.t + v.h > stripTop + 0.5) out.push(tag + ' ' + e.kind + ' crosses strip: ' + (e.text || '').slice(0, 25) + ' ' + [v.t, v.h].map(Math.round));
+    });
+    if (fv.t + fv.h > H - 20) out.push(tag + ' footer too low');
+  });
+  return out;
+}
+
+section('PDF: page frame, photo grid, sign-off strip', function () {
   var w = world5(), photos = [], sizes = [[1280, 960], [960, 1280], [1280, 720], [800, 800], [1280, 300], [300, 1280]];
   for (var i = 0; i < 14; i++) photos.push([sizes[i % 6][0], sizes[i % 6][1], 'Caption number ' + (i + 1) + ' แนวเชื่อม', i === 2 ? { lat: null, lon: null, accuracy_m: null } : {}]);
   var title = 'T'; while (title.length < 195) title += ' หัวข้อ long'; title = title.slice(0, 196) + ' END';
@@ -1021,59 +1054,114 @@ section('PDF: page content', function () {
   must(w.pdf('pdfBuild', rep));
   var pages = w.pdfPages(rep), row = w.rowR(rep);
   if (!pages) { check('a PDF was made', false); return; }
-  check('14 photos -> 1 + 3 pages', pages.length === 4, pages.length);
+  check('14 photos -> ceil(14/6) = 3 pages (comments fit on the last one)', pages.length === 3, pages.length);
+  var prob = pageProblems(pages, row);
+  check('every page: header band, title, one QR >= 72 pt square, 3 sign-off boxes, footer "Page x / y"; nothing crosses strip/footer', !prob.length, prob.slice(0, 5).join(' ; '));
+  var hashN = String(row.content_hash).slice(0, 12);
+  check('footer: report no, Rev 0, 12 of the hash, on every page', pages.every(function (p) { var f = footerOf(p, hashN); return f && /Rev 0\b/.test(f.text); }));
   var p1 = pageText(pages[0]);
-  var need = ['INSPECTION PHOTO REPORT', row.report_no, '5TP2 Pipeline', 'CT-001', 'RFI-77', 'KP12+345', 'Vendor Alpha', row.discipline, title, 'Remarks short ข้อความ',
-    'Vera Alpha', 'Somsak Sinopec', 'Pim Owner', 'Contractor Co', 'Owner Co', 'Sinopec says tighten', 'vendor note'];
+  var need = ['INSPECTION PHOTO REPORT', row.report_no, '5TP2 Pipeline', 'RFI-77', 'KP12+345', 'Vendor Alpha', row.discipline, 'Remarks short ข้อความ'];
   var miss = need.filter(function (s) { return p1.indexOf(s) === -1; });
-  check('page 1 holds the header, sign-off names, comments', !miss.length, 'missing: ' + miss.join(' | '));
-  check('page 1: decisions in words and "14" photos', /Accept(ed)? w(ith|\/) ?comment/i.test(p1) && /\b14\b/.test(p1), p1.slice(0, 600));
-  check('empty field shows a dash', /(^|\n|: ?)[-–—](\n|$)/.test(p1), 'system_package is blank');
-  check('dates are dd MMM yyyy HH:mm', /\b\d{2} Dec 2026 \d{2}:\d{2}\b/.test(p1) && !/2026-12-\d\dT/.test(p1), p1.slice(0, 600));
-  var hash = String(row.content_hash).slice(0, 12);
-  var bad = pages.map(function (p, n) {
-    var t = textsOf(p).filter(function (e) { return e.text.indexOf(hash) !== -1; })[0];
-    return t && t.text.indexOf(row.report_no) !== -1 && /Rev 0\b/.test(t.text) && t.text.indexOf((n + 1) + '/' + pages.length) !== -1 ? '' : 'page ' + (n + 1);
-  }).filter(Boolean);
-  check('footer on every page: report no, Rev n, Page x/y, 12 of the hash', !bad.length, bad.join(','));
-  var logos = imagesOf(pages[0]);
-  var qrs = logos.filter(isGif);
-  check('one QR (GIF) on page 1, square, >= 2.5 cm', qrs.length === 1 && Math.abs(qrs[0].w - qrs[0].h) < 0.5 && qrs[0].w >= 70.8, J(qrs.map(function (q) { return [q.w, q.h]; })));
-  var sigs = logos.filter(function (e) { return !isGif(e); });
-  check('three signature images, keeping their shape', sigs.length === 3 && sigs.every(function (s) { return Math.abs((s.w / s.h) / (s.iw / s.ih) - 1) < 0.02; }), J(sigs.map(function (s) { return [s.w, s.h, s.iw, s.ih]; })));
-  var live = w.live(rep), allImgs = [];
-  pages.slice(1).forEach(function (p) { imagesOf(p).forEach(function (e) { allImgs.push(e); }); });
-  check('photo pages: 6 + 6 + 2 images', J(pages.slice(1).map(function (p) { return imagesOf(p).length; })) === J([6, 6, 2]), J(pages.slice(1).map(function (p) { return imagesOf(p).length; })));
-  check('the full-size photo files, in seq order', J(allImgs.map(function (e) { return bytesB64(e.bytes); })) === J(live.map(function (p) { return bytesB64(w.files[p.file_id].bytes); })));
-  var squash = allImgs.filter(function (e) { return Math.abs((e.w / e.h) / (e.iw / e.ih) - 1) > 0.02; });
-  check('no photo is stretched or cropped', !squash.length, J(squash.map(function (e) { return [Math.round(e.w), Math.round(e.h), e.iw, e.ih]; })));
-  var overlap = pages.slice(1).some(function (p) {
-    var im = imagesOf(p);
-    return im.some(function (a, i) { return im.some(function (b, j) { return j > i && a.l < b.l + b.w - 0.5 && b.l < a.l + a.w - 0.5 && a.t < b.t + b.h - 0.5 && b.t < a.t + a.h - 0.5; }); });
+  check('page 1 header holds the key fields', !miss.length, 'missing: ' + miss.join(' | '));
+  note('pdf_contract_no is not shown anywhere (contract section G lists no such field)', pages.some(function (p) { return pageText(p).indexOf('CT-001') !== -1; }));
+  check('every page repeats the same header fields (no separate cover)', pages.every(function (p) { var t = pageText(p); return t.indexOf(row.report_no) !== -1 && t.indexOf('KP12+345') !== -1 && t.indexOf('RFI-77') !== -1; }));
+  check('blank System / Package: row left out (contract: only when set); other blank fields would show "-"', p1.indexOf('System / Package') === -1);
+  check('long "Inspection item" is shrunk/clipped, not overflowing its area', prob.length === 0 && pages.every(function (p) { return textsOf(p).every(function (e) { return e.text.length < 400; }); }));
+  check('dates are dd MMM yyyy HH:mm', /\b\d{2} Dec 2026 \d{2}:\d{2}\b/.test(pages.map(pageText).join('\n')) && !/2026-12-\d\dT/.test(pages.map(pageText).join('\n')));
+  /* sign-off strip: all three, on every page, with images that keep their shape */
+  var perPage = pages.map(function (p) { return sigsOf(p).length; });
+  check('three signature images on every page', J(perPage) === J([3, 3, 3]), J(perPage));
+  var badSig = [];
+  pages.forEach(function (p, n) { sigsOf(p).forEach(function (s) { if (Math.abs((s.w / s.h) / (s.iw / s.ih) - 1) > 0.02 || s.h > 26.01) badSig.push('p' + (n + 1) + ' ' + Math.round(s.w) + 'x' + Math.round(s.h)); }); });
+  check('signatures: <= 26 pt high, shape kept', !badSig.length, badSig.join(','));
+  var strip1 = stripBoxes(pages[0]).sort(function (a, b) { return a.l - b.l; });
+  check('3 equal boxes side by side, inside the margins', Math.abs(strip1[0].w - strip1[1].w) < 0.5 && Math.abs(strip1[1].w - strip1[2].w) < 0.5 && strip1[0].l >= MARGIN - 0.5 && strip1[2].l + strip1[2].w <= W - MARGIN + 0.5 && strip1[0].l + strip1[0].w <= strip1[1].l && strip1[1].l + strip1[1].w <= strip1[2].l, J(strip1.map(function (s) { return [s.l, s.w]; })));
+  var st = pages[0].filter(function (e) { return e.kind === 'text' && vis(e).t >= strip1[0].t; }).map(function (e) { return e.text; }).join('\n');
+  check('strip text: party labels, names, position · company, decision in words', ['Vendor / Subcontractor', 'Sinopec', 'PTT / WTL', 'Vera Alpha', 'Somsak Sinopec', 'Pim Owner', 'Contractor Co', 'Owner Co'].every(function (s) { return st.indexOf(s) !== -1; }) && /Accept w(ith|\/) ?comment/i.test(st), st.slice(0, 400));
+  /* photo grid */
+  var live = w.live(rep), all = [];
+  pages.forEach(function (p) { photosOf(p).forEach(function (e) { all.push(e); }); });
+  check('photos per page = 6, 6, 2', J(pages.map(function (p) { return photosOf(p).length; })) === J([6, 6, 2]), J(pages.map(function (p) { return photosOf(p).length; })));
+  check('the full-size photo files, in seq order', J(all.map(function (e) { return bytesB64(e.bytes); })) === J(live.map(function (p) { return bytesB64(w.files[p.file_id].bytes); })));
+  var squash = all.filter(function (e) { return Math.abs((e.w / e.h) / (e.iw / e.ih) - 1) > 0.02; });
+  check('no photo is stretched or cropped (ratio kept)', !squash.length, J(squash.map(function (e) { return [Math.round(e.w), Math.round(e.h), e.iw, e.ih]; })));
+  var out = [];
+  pages.forEach(function (p, n) {
+    var cells = cellsOf(p);
+    if (cells.length !== photosOf(p).length) out.push('p' + (n + 1) + ' cells ' + cells.length);
+    photosOf(p).forEach(function (e, k) {
+      var c = cells.filter(function (c) { return e.l >= c.l - 0.5 && e.t >= c.t - 0.5 && e.l + e.w <= c.l + c.w + 0.5 && e.t + e.h <= c.t + c.h + 0.5; });
+      if (c.length !== 1) out.push('p' + (n + 1) + ' photo ' + (k + 1) + ' not inside exactly 1 cell');
+    });
+    cells.forEach(function (a, i) { cells.forEach(function (b, j) { if (j > i && a.l < b.l + b.w - 0.5 && b.l < a.l + a.w - 0.5 && a.t < b.t + b.h - 0.5 && b.t < a.t + a.h - 0.5) out.push('p' + (n + 1) + ' cells overlap'); }); });
   });
-  check('photos do not overlap', !overlap);
+  check('every photo sits inside its own cell; cells do not overlap; 2 x 3 grid', !out.length, out.slice(0, 4).join(' ; '));
+  var c1 = cellsOf(pages[0]), cols = {}, rowsT = {};
+  c1.forEach(function (c) { cols[Math.round(c.l)] = 1; rowsT[Math.round(c.t)] = 1; });
+  check('grid is 2 columns x 3 rows', Object.keys(cols).length === 2 && Object.keys(rowsT).length === 3, J([Object.keys(cols), Object.keys(rowsT)]));
+  var offc = [];
+  pages.forEach(function (p) { photosOf(p).forEach(function (e) { var c = cellsOf(p).filter(function (c) { return e.l >= c.l - 0.5 && e.t >= c.t - 0.5 && e.l + e.w <= c.l + c.w + 0.5 && e.t + e.h <= c.t + c.h + 0.5; })[0]; if (c && (Math.abs((e.l + e.w / 2) - (c.l + c.w / 2)) > 1 || Math.abs((e.t + e.h / 2) - (c.t + c.h / 2)) > 1)) offc.push(1); }); });
+  check('photos are centred in their cell', !offc.length, offc.length);
   var outside = [];
   pages.forEach(function (p, n) {
-    p.forEach(function (e) { if (e.l < MARGIN - 1 || e.t < 0 || e.l + e.w > W - MARGIN + 1 || e.t + e.h > H + 0.5) outside.push('p' + (n + 1) + ' ' + e.kind + ' ' + [e.l, e.t, e.w, e.h].map(Math.round).join(',')); });
+    p.forEach(function (e) { if (isFull(e)) return; var v = vis(e); if (v.l < MARGIN - 1 || v.t < 0 || v.l + v.w > W - MARGIN + 1 || v.t + v.h > H + 0.5) outside.push('p' + (n + 1) + ' ' + e.kind + ' ' + [v.l, v.t, v.w, v.h].map(Math.round).join(',')); });
   });
-  check('every element is inside the page and side margins', !outside.length, outside.slice(0, 5).join(' ; '));
-  var caps = pages.slice(1).map(pageText).join('\n');
-  var missCap = photos.map(function (p, i) { return caps.indexOf('#' + (i + 1) + ' ' + p[2]) === -1 ? i + 1 : 0; }).filter(Boolean);
-  check('"#n caption" under every photo', !missCap.length, J(missCap));
-  check('captured time and lat, lon ±m; "No GPS" when missing', /13\.7\d*, ?100\.5\d* ±8/.test(caps) && (caps.match(/No GPS/g) || []).length === 1 && /Dec 2026 \d{2}:\d{2}/.test(caps), caps.slice(0, 400));
+  check('every element inside the side margins (the navy band is full width by design)', !outside.length, outside.slice(0, 5).join(' ; '));
+  var band = pages[0].filter(isFull)[0];
+  check('the band is full width', band && Math.abs(band.w - W) < 1);
+  var caps = pages.map(pageText).join('\n');
+  var missCap = photos.map(function (p, i) { return caps.indexOf('#' + (i + 1)) === -1 || caps.indexOf(p[2]) === -1 ? i + 1 : 0; }).filter(Boolean);
+  check('"#n" and caption under every photo', !missCap.length, J(missCap));
+  var order = photos.map(function (p, i) { return textsOf(pages[Math.floor(i / 6)]).some(function (e) { return e.text === '#' + (i + 1); }); });
+  check('#n is on the page of its photo', order.every(Boolean), J(order));
+  check('captured time + lat, lon ±m; "No GPS" when missing (once)', /13\.7\d*, ?100\.5\d* ±8/.test(caps) && (caps.match(/No GPS/g) || []).length === 1 && /Dec 2026 \d{2}:\d{2} · /.test(caps), caps.slice(0, 300));
+  var capBelow = [];
+  pages.forEach(function (p, n) { photosOf(p).forEach(function (e, k) { var t = textsOf(p).filter(function (x) { return x.text === '#' + (n * 6 + k + 1); })[0]; if (!t || vis(t).t < e.t + e.h - 0.5) capBelow.push(n * 6 + k + 1); }); });
+  check('the caption line is below its photo', !capBelow.length, J(capBelow));
   var fonts = [];
   pages.forEach(function (p) { textsOf(p).forEach(function (e) { if (e.font !== 'Sarabun') fonts.push(e.text.slice(0, 20)); }); });
   check('every text uses Sarabun', !fonts.length, fonts.slice(0, 4).join(' | '));
-  var sizesNone = [];
-  pages.forEach(function (p) { textsOf(p).forEach(function (e) { if (!e.size || e.size < 5) sizesNone.push(e.text.slice(0, 20) + ':' + e.size); }); });
-  note('every text has a readable font size set', !sizesNone.length, sizesNone.slice(0, 4).join(' | '));
+  var small = [];
+  pages.forEach(function (p) { textsOf(p).forEach(function (e) { if (!e.size || e.size < 6) small.push(e.text.slice(0, 20) + ':' + e.size); }); });
+  note('every text has a readable font size (>= 6)', !small.length, small.slice(0, 4).join(' | '));
+  /* comments on the last page only */
+  var cm = pages.map(function (p) { var t = pageText(p); return /Sinopec says tighten/.test(t) && /vendor note/.test(t) && /Comments/.test(t); });
+  check('Comments (both signer comments) on the last page only', J(cm) === J([false, false, true]), J(cm));
+  check('Comment lines read "Party — name: comment"', /Sinopec — Somsak Sinopec: Sinopec says tighten/.test(pageText(pages[2])), pageText(pages[2]).slice(-300));
+  var lastNotes = textsOf(pages[2]).filter(function (e) { return /Sinopec says tighten|vendor note|^Comments$/.test(e.text); }).map(vis);
+  var low = Math.max.apply(null, stripBoxes(pages[2]).map(function (s) { return s.t; }));
+  check('... above the strip, and not on top of the photos of that page', lastNotes.every(function (v) { return v.t + v.h <= low + 0.5 && cellsOf(pages[2]).every(function (c) { return v.t >= c.t + c.h - 0.5 || v.t + v.h <= c.t + 0.5; }); }));
 });
 
-section('PDF: long text, live signatures only, logos', function () {
+section('PDF: page count, missing signature, clipping, comment overflow', function () {
+  [[1, 1], [6, 1], [7, 2], [12, 2], [13, 3], [24, 4]].forEach(function (x) {
+    var w = world5(), ph = [];
+    for (var i = 0; i < x[0]; i++) ph.push([1280, 960, 'p' + i]);
+    var rep = done(w, { photos: ph });
+    must(w.pdf('pdfBuild', rep));
+    var pages = w.pdfPages(rep);
+    check(x[0] + ' photos (no comments) -> ' + x[1] + ' page(s)', pages && pages.length === x[1], pages && pages.length);
+    if (pages) { var pr = pageProblems(pages, w.rowR(rep)); check('... every page has the frame', !pr.length, pr.slice(0, 3).join(' ; ')); }
+  });
+  /* missing signature: void PTT's live signature row, then build */
+  var m = world5(), mr = done(m);
+  var T = m.tabs.SIGNATURES, hd = T[0], ip = hd.indexOf('party'), iv = hd.indexOf('voided_at');
+  for (var k = 1; k < T.length; k++) if (String(T[k][ip]) === 'PTT') T[k][iv] = '2026-12-12T00:00:00.000Z';
+  must(m.pdf('pdfBuild', mr));
+  var mp = m.pdfPages(mr);
+  if (!mp) check('a PDF was made without the PTT signature', false);
+  else {
+    var sg = stripBoxes(mp[0]).sort(function (a, b) { return a.l - b.l; }), s3 = sg[2];
+    var dash = textsOf(mp[0]).filter(function (e) { var v = vis(e); return /^[—–-]$/.test(e.text) && v.l >= s3.l - 0.5 && v.l + v.w <= s3.l + s3.w + 0.5 && v.t >= s3.t; });
+    check('missing signature -> empty box with "—"; 2 signature images', dash.length === 1 && sigsOf(mp[0]).length === 2, J([dash.length, sigsOf(mp[0]).length]));
+    check('... the box is still there, the frame is intact', sg.length === 3 && !pageProblems(mp, m.rowR(mr)).length);
+  }
+
+  /* long text: remarks, comments, caption, title */
   var w = world5();
-  function tokens(p, n) { var out = []; var s = ''; for (var i = 0; s.length < n; i++) { var t = p + ('000' + i).slice(-3); if (s.length + t.length + 1 > n) break; s += (i ? ' ' : '') + t; out.push(t); } return { s: s, list: out }; }
-  var rem = tokens('rem', 1000), c1 = tokens('vcm', 1000), c2 = tokens('scm', 1000), c3 = tokens('pcm', 1000);
-  var rep = fresh(w, { header: { remarks: rem.s } });
+  function tokens(p, n) { var out = [], s = ''; for (var i = 0; s.length < n; i++) { var t = p + ('000' + i).slice(-3); if (s.length + t.length + 1 > n) break; s += (i ? ' ' : '') + t; out.push(t); } return { s: s, list: out }; }
+  var rem = tokens('rem', 1000), c1 = tokens('vcm', 1000), c2 = tokens('scm', 1000), c3 = tokens('pcm', 1000), longCap = tokens('cap', 199);
+  var rep = fresh(w, { photos: [[1280, 960, longCap.s]], header: { remarks: rem.s } });
   must(submit5(w, rep)); must(sign5(w, rep, w.ct2, 'REJECT', { comment: 'OLDREJECT comment' }));
   must(submit5(w, rep, { comment: c1.s }));
   must(sign5(w, rep, w.ct, 'ACCEPT_COMMENT', { comment: c2.s })); must(sign5(w, rep, w.ow, 'ACCEPT_COMMENT', { comment: c3.s }));
@@ -1084,33 +1172,23 @@ section('PDF: long text, live signatures only, logos', function () {
   var pages = w.pdfPages(rep);
   if (!pages) { check('a PDF was made', false); return; }
   var all = pages.map(pageText).join('\n');
-  check('the readable logo is on page 1, keeping its shape', imagesOf(pages[0]).some(function (e) { return e.iw === 300 && e.ih === 100 && Math.abs(e.w / e.h - 3) < 0.06; }));
+  check('1 photo + 3 x 1000 chars of comments + 1000 chars of remarks -> extra frame pages (photo stays on page 1)', pages.length > 1 && photosOf(pages[0]).length === 1 && pages.slice(1).every(function (p) { return !photosOf(p).length; }), pages.length + ' pages');
+  var pr2 = pageProblems(pages, w.rowR(rep));
+  check('every page incl. the extra ones has the full frame, nothing crosses the strip/footer', !pr2.length, pr2.slice(0, 4).join(' ; '));
+  var onlyHere = pages.slice(1).every(function (p) { return pageText(p).indexOf('INSPECTION PHOTO REPORT') !== -1 && pageText(p).indexOf(w.rowR(rep).report_no) !== -1; });
+  check('extra pages repeat the header', onlyHere);
+  check('the readable logo is on every page, keeping its shape', pages.every(function (p) { return imagesOf(p).some(function (e) { return e.iw === 300 && e.ih === 100 && Math.abs(e.w / e.h - 3) < 0.06; }); }));
   check('earlier revision: no reject comment, no rev 0 signer', all.indexOf('OLDREJECT') === -1 && all.indexOf('Anan Sinopec') === -1);
-  check('Rev 1 in the footer', /Rev 1\b/.test(pageText(pages[0])));
-  [['remarks', rem], ['vendor comment', c1], ['Sinopec comment', c2], ['PTT comment', c3]].forEach(function (x) {
+  check('Rev 1 in the footer', pages.every(function (p) { return /Rev 1\b/.test(pageText(p)); }));
+  [['full remarks', rem], ['vendor comment', c1], ['Sinopec comment', c2], ['PTT comment', c3]].forEach(function (x) {
     var miss = x[1].list.filter(function (t) { return all.indexOf(t) === -1; });
-    check('nothing cut: every word of the ' + x[0] + ' is in the PDF', !miss.length, miss.length + ' missing, first ' + miss[0]);
-    var onP1 = x[1].list.every(function (t) { return pageText(pages[0]).indexOf(t) !== -1; });
-    if (!onP1) check('... not whole on page 1 -> "(continued on the last page)" there', pageText(pages[0]).indexOf('(continued on the last page)') !== -1);
+    check('nothing cut: every word of the ' + x[0] + ' is in the PDF (last/extra pages)', !miss.length, miss.length + ' missing, first ' + miss[0]);
   });
-  /* rough fit: estimated lines at 0.5 em per character must fit the box */
-  var tight = [];
-  pages.forEach(function (p, n) {
-    p.filter(function (e) { return e.text && e.size && e.kind !== 'table'; }).forEach(function (e) {
-      var perLine = Math.max(1, Math.floor((e.w - 14) / (e.size * 0.5)));
-      var lines = e.text.split('\n').reduce(function (a, l) { return a + Math.max(1, Math.ceil(l.length / perLine)); }, 0);
-      if (lines * e.size * 1.2 > e.h + 8) tight.push('p' + (n + 1) + ' ' + lines + ' lines in ' + Math.round(e.h) + 'pt: ' + e.text.slice(0, 30));
-    });
-  });
-  note('text boxes look big enough for their text (estimate only)', !tight.length, tight.slice(0, 4).join(' ; '));
-  var one = world5(), r1 = done(one);
-  must(one.pdf('pdfBuild', r1));
-  check('1 photo, short text -> 2 pages', one.pdfPages(r1).length === 2, one.pdfPages(r1) && one.pdfPages(r1).length);
-  var many = [];
-  for (var i = 0; i < 24; i++) many.push([1280, 960, 'p' + i]);
-  var full = world5(), r24 = done(full, { photos: many });
-  must(full.pdf('pdfBuild', r24));
-  check('24 photos -> 5 pages', full.pdfPages(r24).length === 5, full.pdfPages(r24) && full.pdfPages(r24).length);
+  var hdrRem = textsOf(pages[0]).filter(function (e) { return e.text.indexOf('rem000') !== -1 && vis(e).t < 200; })[0];
+  check('header Remarks = one line, ends with "…", not the whole text', hdrRem && /…$/.test(hdrRem.text) && hdrRem.text.indexOf('rem' + ('000' + (rem.list.length - 1)).slice(-3)) === -1 && hdrRem.text.indexOf('\n') === -1, hdrRem && hdrRem.text.slice(-40));
+  var capEl = textsOf(pages[0]).filter(function (e) { return e.text.indexOf('cap000') !== -1; })[0];
+  check('199-char caption: at most 2 lines, ends with "…"', capEl && capEl.text.split('\n').length <= 2 && /…$/.test(capEl.text), capEl && J(capEl.text.slice(-30)));
+  check('notes only after the photo area: not on the strip/footer (see frame check)', !pr2.length);
 });
 
 section('REV 02 pdf_head; REV 03/6 sweep time limit; REV 03/7 stale RUNNING', function () {
