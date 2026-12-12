@@ -10,7 +10,8 @@
 var fs7 = require('fs'), path7 = require('path');
 var d5 = fs7.readFileSync(path7.join(__dirname, 'verify_day5_backend.js'), 'utf8');
 eval(d5.slice(0, d5.indexOf("section('setup, schema, public names'")));
-eval(d5.slice(d5.indexOf('var PAD = 7.2'), d5.indexOf("section('PDF: page frame")));
+var PAD = 7.2;
+eval(fs7.readFileSync(path7.join(__dirname, 'pdf_e_common.js'), 'utf8'));
 
 var PARAM = 'openExternalBrowser=1';
 var FOOTER = 'If the link does not open when you tap it: copy the link into Safari or Chrome, or open PhotoRpt there and tap To sign.';
@@ -172,92 +173,29 @@ section('C: mailFooter_', function () {
 });
 
 /* ================================================================= */
-/* D: PDF photo cell */
+/* D (content), drawn the E way; the geometry of E is in verify_day7_pdf.js */
 
-function hit(a, b) { return a.l < b.l + b.w - 0.5 && b.l < a.l + a.w - 0.5 && a.t < b.t + b.h - 0.5 && b.t < a.t + a.h - 0.5; }
-/* what a text really covers: its own lines, not the height of the box it was given */
-function ink(e) { var v = vis(e); v.h = Math.min(v.h, String(e.text).split('\n').length * e.size * 1.2); return v; }
-
-section('D: photo cell without the date / GPS line; flags in words', function () {
-  var w = world5(), longCap = [];
-  while (longCap.join(' ').length < 180) longCap.push('รอยเชื่อม weld');
-  var caps = ['Plain one', 'No gps here', longCap.join(' '), 'Two flags', 'Unknown flag', 'All four', 'Second page plain', 'Second page flagged'];
-  var sizes = [[1280, 960], [960, 1280], [1280, 960], [1280, 300], [300, 1280], [1280, 720], [1280, 960], [1280, 960]];
+section('D: no date / GPS line under a photo; flags in words', function () {
   var flags = ['', 'no_gps', 'low_gps_accuracy', 'clock_skew,old_file', 'brand_new_flag', 'no_gps,low_gps_accuracy,clock_skew,old_file', '', 'old_file'];
-  var rep = fresh(w, { photos: caps.map(function (c, i) { return [sizes[i][0], sizes[i][1], c, i === 1 ? { lat: null, lon: null, accuracy_m: null } : {}]; }) });
-  w.live(rep).forEach(function (p, i) { w.set4('PHOTOS', 'photo_id', p.photo_id, 'flag_reason', flags[i]); });
-  must(submit5(w, rep)); must(sign5(w, rep, w.ct)); must(sign5(w, rep, w.ow));
-  must(w.pdf('pdfBuild', rep));
-  var pages = w.pdfPages(rep);
-  if (!pages) { check('a PDF was made', false); return; }
-  check('8 photos -> 2 pages', pages.length === 2, pages.length);
-  var pr = pageProblems(pages, w.rowR(rep));
-  check('day 6 frame still holds (header, QR, 3 sign boxes, footer)', !pr.length, pr.slice(0, 4).join(' ; '));
-  /* the photo area = from the first cell down to the sign strip (header and strip keep their own dates) */
-  var all = pages.map(function (p) {
-    var c = cellsOf(p), top = Math.min.apply(null, c.map(function (x) { return x.t; })), bot = Math.min.apply(null, stripBoxes(p).map(function (x) { return x.t; }));
-    return textsOf(p).filter(function (e) { var v = vis(e); return v.t >= top - 0.5 && v.t < bot - 0.5; }).map(function (e) { return e.text; }).join('\n');
+  var b = buildE(rep_(8, [1280, 960]), { flags: flags });
+  if (!b.pages) { check('a PDF was made', false); return; }
+  check('8 photos -> 2 pages', b.pages.length === 2, b.pages.length);
+  var area = b.pages.map(function (p) {
+    var top = navyRules(p)[0].t + 2, bot = stripTopOf(p);
+    var ph = photosE(p), first = Math.min.apply(null, ph.map(function (e) { return e.t; }));
+    return textsOf(p).filter(function (e) { return V(e).t >= first - 0.5 && V(e).t < bot; }).map(function (e) { return e.text; }).join('\n');
   }).join('\n');
-  check('photo area: no "lat, lon ±acc"', !/±/.test(all) && !/13\.7\d*, ?100\.5/.test(all), (all.match(/.{0,30}(±|13\.7).{0,10}/) || [''])[0]);
-  check('photo area: no date, no "date · ..." line', !/\d{2} \w{3} \d{4}/.test(all), (all.match(/.{0,30}\d{2} \w{3} \d{4}.{0,20}/) || [''])[0]);
-  var want = flags.map(function (f) { return f.split(',').filter(Boolean).map(function (k) { return WORDS[k] || k; }).join(', '); });
-  var probs = [], under = [], sizeBad = [];
-  pages.forEach(function (p, n) {
-    var cells = cellsOf(p), sigTop = Math.min.apply(null, stripBoxes(p).map(function (s) { return s.t; }));
-    if (!cells.length) { probs.push('p' + (n + 1) + ' no cells'); return; }
-    var gridTop = Math.min.apply(null, cells.map(function (c) { return c.t; }));
-    var allowed = [], from = n * 6;
-    caps.slice(from, from + 6).forEach(function (c, k) { allowed.push('#' + (from + k + 1)); });
-    var grid = textsOf(p).filter(function (e) { var v = vis(e); return v.t >= gridTop - 0.5 && v.t < sigTop - 0.5; });
-    var captionTexts = [];
-    caps.slice(from, from + 6).forEach(function (c, k) {
-      var i = from + k;
-      var num = grid.filter(function (e) { return e.text === '#' + (i + 1); })[0];
-      if (!num) { under.push((i + 1) + ': no number'); return; }
-      var cw = cells[0].w;
-      var col = function (e) { var v = vis(e); return v.l >= vis(num).l - 0.5 && v.l < vis(num).l + cw - 0.5 && v.t >= vis(num).t - 0.5 && v.t < vis(num).t + 40; };
-      var mine = grid.filter(col).filter(function (e) { return e !== num; });
-      var cap = mine.filter(function (e) { return e.size === 8; })[0];
-      var rest = mine.filter(function (e) { return e !== cap; });
-      if (!cap || cap.text.split('\n').length > 2) under.push((i + 1) + ': caption ' + J(cap && cap.text));
-      else captionTexts.push(cap);
-      if (i !== 2 && cap && cap.text !== c) under.push((i + 1) + ': caption text ' + J(cap.text));
-      if (!want[i]) { if (rest.length) under.push((i + 1) + ': unflagged photo has ' + J(rest.map(function (e) { return e.text; }))); return; }
-      var joined = rest.map(function (e) { return e.text; }).join(' ').replace(/\s+/g, ' ');
-      if (rest.length !== 1 || joined !== want[i]) { under.push((i + 1) + ': flag line ' + J(rest.map(function (e) { return e.text; })) + ' want ' + J(want[i])); return; }
-      if (rest[0].size !== 7) sizeBad.push((i + 1) + ': ' + rest[0].size + ' pt');
-      if (cap && vis(rest[0]).t < ink(cap).t + ink(cap).h - 0.5) under.push((i + 1) + ': flag line over the caption');
+  check('photo area: no "lat, lon ±acc", no date', !/±/.test(area) && !/\d{2} \w{3} \d{4}/.test(area), area.slice(0, 200));
+  var i = 0, bad = [];
+  b.pages.forEach(function (p) {
+    photosE(p).forEach(function (e) {
+      var want = flags[i].split(',').filter(Boolean).map(function (k) { return WORDS[k] || k; }).join(', ');
+      var got = textsOf(p).filter(function (t) { return t.color === AMBER && cross(inkOf(t), e, 0); }).map(function (t) { return t.text; }).join(' ').replace(/\s+/g, ' ');
+      if (got !== want) bad.push((i + 1) + ': "' + got + '" want "' + want + '"');
+      i++;
     });
-    /* nothing overlaps: texts with each other, texts with photo cells; all above the strip */
-    grid.forEach(function (a, i) {
-      var va = ink(a);
-      if (va.t + va.h > sigTop + 0.5) probs.push('p' + (n + 1) + ' "' + a.text.slice(0, 20) + '" crosses the sign strip');
-      grid.forEach(function (b, j) { if (j > i && hit(va, ink(b))) probs.push('p' + (n + 1) + ' texts overlap: ' + a.text.slice(0, 15) + ' / ' + b.text.slice(0, 15)); });
-      cells.forEach(function (c) { if (hit(va, c)) probs.push('p' + (n + 1) + ' text on a photo cell: ' + a.text.slice(0, 20)); });
-    });
-    cells.forEach(function (a, i) { cells.forEach(function (b, j) { if (j > i && hit(a, b)) probs.push('p' + (n + 1) + ' cells overlap'); }); });
   });
-  check('under each photo: "#n caption" (max 2 lines), plus the flag words only when flagged', !under.length, under.slice(0, 5).join(' ; '));
-  check('the flag line is 7 pt', !sizeBad.length, sizeBad.join(' ; '));
-  check('nothing overlaps: texts, photo cells, sign-off strip', !probs.length, probs.slice(0, 5).join(' ; '));
-  check('199-char caption still clipped with "…"', textsOf(pages[0]).some(function (e) { return /…$/.test(e.text) && e.text.indexOf('รอยเชื่อม') !== -1; }));
-  var photos = [];
-  pages.forEach(function (p) { photosOf(p).forEach(function (e) { photos.push({ e: e, p: p }); }); });
-  check('all 8 photos drawn', photos.length === 8, photos.length);
-  var squash = photos.filter(function (x) { return Math.abs((x.e.w / x.e.h) / (x.e.iw / x.e.ih) - 1) > 0.02; });
-  check('photo ratio kept (not stretched, not cropped)', !squash.length, J(squash.map(function (x) { return [Math.round(x.e.w), Math.round(x.e.h), x.e.iw, x.e.ih]; })));
-  var out = photos.filter(function (x) { return cellsOf(x.p).filter(function (c) { return x.e.l >= c.l - 0.5 && x.e.t >= c.t - 0.5 && x.e.l + x.e.w <= c.l + c.w + 0.5 && x.e.t + x.e.h <= c.t + c.h + 0.5; }).length !== 1; });
-  check('every photo inside its own cell', !out.length, out.length);
-  /* the space goes to the photo */
-  var c1 = cellsOf(pages[0]).slice().sort(function (a, b) { return a.t - b.t || a.l - b.l; });
-  if (c1.length !== 6) { check('6 cells on page 1', false, c1.length); return; }
-  var pitch = c1[2].t - c1[0].t, area = c1.map(function (c) { return pitch - c.h - 8; });   /* 8 = gutter */
-  var plain = area[0];
-  check('unflagged cell: caption area about 24 pt (was about 35)', plain >= 22 && plain <= 29, J(area.map(Math.round)));
-  var extra = [1, 2, 3, 4, 5].map(function (i) { return c1[0].h - c1[i].h; });
-  check('a flagged cell gives up about 10 pt more (7..13)', extra.every(function (x) { return x >= 7 && x <= 13; }), J(extra.map(Math.round)));
-  var c2 = cellsOf(pages[1]).slice().sort(function (a, b) { return a.l - b.l; });
-  check('page 2: the unflagged cell is as tall as on page 1, the flagged one next to it is shorter', c2.length === 2 && Math.abs(c2[0].h - c1[0].h) < 0.5 && c2[0].h - c2[1].h >= 7, J(c2.map(function (c) { return Math.round(c.h); })));
+  check('flag words (joined by ", ", unknown = raw name) on the flagged photos only', i === 8 && !bad.length, bad.join(' ; '));
 });
 
 section('D: static', function () {

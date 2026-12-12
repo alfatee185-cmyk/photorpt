@@ -1,18 +1,20 @@
 <!--
   FILE    : ClientRpc.html
   PROJECT : PhotoRpt — HtmlService client
-  REV     : 05
-  DATE    : 09/12/2026 10:00
+  REV     : 06
+  DATE    : 12/12/2026 17:00
   AUTHOR  : tp
   SUMMARY : Token storage (localStorage with in-memory fallback), error banner,
             rpc() wrapper over google.script.run with 25 s timeout (per-call
-            override and silent mode for background work).
+            override and silent mode for background work). Read-only calls with
+            no answer or ServerError are sent once more (contract day7 F).
   REVISION HISTORY:
   Rev 01 | 06/12/2026 08:12 | Initial creation
   Rev 02 | 06/12/2026 12:00 | Invalid is a form error, no banner
   Rev 03 | 07/12/2026 08:10 | Conflict is shown by the screen, no banner; text for Forbidden/NotFound/Busy
   Rev 04 | 07/12/2026 11:00 | T19: optional 4th rpc argument {timeoutMs, silent}
   Rev 05 | 09/12/2026 10:00 | T32: err Offline for a lost connection; flushNotices()
+  Rev 06 | 12/12/2026 17:00 | T65: a read-only call with no answer from our code is sent once more after 1.5 s; also on {ok:false, err:'ServerError'}, never when offline
 -->
 <script>
 /* ---------- token storage ---------- */
@@ -65,6 +67,14 @@ var Banner = {
 
 /* ---------- rpc ---------- */
 var RPC_TIMEOUT_MS = 25000;
+var RPC_RETRY_MS = 1500;
+
+/* Pure reads only: these may be sent twice. Never add a call that writes, sends, signs or builds. */
+var RPC_READ_ONLY = {
+  me: 1, reportGet: 1, reportList: 1, reportByQr: 1, photoGet: 1, photoThumbs: 1, signatureImages: 1,
+  signerCandidates: 1, pdfStatus: 1, pdfGet: 1, rfiSearch: 1, masterList: 1, companyList: 1,
+  companyAdminList: 1, userList: 1, watcherList: 1
+};
 
 /* Set by ClientApp: called with 'NoSession' | 'SessionExpired' | 'NotActive'. */
 var onAuthError = null;
@@ -94,17 +104,22 @@ function errText_(err, fn) {
  * opts (optional): timeoutMs; silent = no error banner (auth errors still go
  * to onAuthError).
  * The stored token is sent as the first argument (every endpoint but authStart).
+ * A call in RPC_READ_ONLY that gets no answer from our code, or the answer
+ * ServerError, is sent once more; the time limit covers both tries.
  */
 function rpc(fn, data, cb, opts) {
   var o = opts || {};
   var done = false;
   var timer = null;
+  var retry = null;
+  var tries = 0;
   var sentToken = Token.get();
 
   function finish(res) {
     if (done) return;
     done = true;
     clearTimeout(timer);
+    clearTimeout(retry);
     if (!res || typeof res.ok !== 'boolean') res = { ok: false, err: 'ServerError' };
     if (!res.ok) {
       if (res.err === 'NoSession' || res.err === 'SessionExpired' || res.err === 'NotActive') {
@@ -120,21 +135,46 @@ function rpc(fn, data, cb, opts) {
     if (cb) cb(res);
   }
 
-  timer = setTimeout(function () { finish({ ok: false, err: 'Timeout' }); }, o.timeoutMs || RPC_TIMEOUT_MS);
-
-  try {
-    var runner = google.script.run
-      .withSuccessHandler(finish)
-      .withFailureHandler(function (e) {
-        if (window.console) console.log('rpc ' + fn + ' failed: ' + (e && e.message));
-        finish({ ok: false, err: failCode_(e) });
-      });
-    if (fn === 'authStart') runner[fn](data);
-    else runner[fn](sentToken, data || {});
-  } catch (e) {
-    if (window.console) console.log('rpc ' + fn + ' threw: ' + e.message);
-    finish({ ok: false, err: failCode_(e) });
+  /* one more try for a read, else res is the answer. With no network at all, waiting is pointless. */
+  function again(res, why) {
+    if (window.console) console.log('rpc ' + fn + ' failed (try ' + tries + '): ' + why);
+    if (done) return;
+    if (tries > 1 || navigator.onLine === false || !RPC_READ_ONLY.hasOwnProperty(fn)) {
+      finish(res);
+      return;
+    }
+    retry = setTimeout(function () {
+      /* logged out or in again meanwhile: not sent again */
+      if (Token.get() !== sentToken) finish(res);
+      else send();
+    }, RPC_RETRY_MS);
   }
+
+  /* the failure handler or a throw: no answer from our code */
+  function noAnswer(e) {
+    again({ ok: false, err: failCode_(e) }, e && e.message);
+  }
+
+  /* ServerError is also what our code answers after an exception inside it (api_) */
+  function answered(res) {
+    if (res && res.ok === false && res.err === 'ServerError') again(res, 'answered ServerError');
+    else finish(res);
+  }
+
+  function send() {
+    var runner;
+    tries++;
+    try {
+      runner = google.script.run.withSuccessHandler(answered).withFailureHandler(noAnswer);
+      if (fn === 'authStart') runner[fn](data);
+      else runner[fn](sentToken, data || {});
+    } catch (e) {
+      noAnswer(e);
+    }
+  }
+
+  timer = setTimeout(function () { finish({ ok: false, err: 'Timeout' }); }, o.timeoutMs || RPC_TIMEOUT_MS);
+  send();
 }
 
 /* send the waiting report notices now; nobody waits, the server sweep covers a failure */

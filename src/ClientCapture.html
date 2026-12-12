@@ -1,8 +1,8 @@
 <!--
   FILE    : ClientCapture.html
   PROJECT : PhotoRpt — HtmlService client
-  REV     : 03
-  DATE    : 09/12/2026 15:00
+  REV     : 04
+  DATE    : 12/12/2026 18:00
   AUTHOR  : tp
   SUMMARY : Capture view: native camera input (phone / tablet only), GPS watch,
             preview + caption, then stamp and queue. Contract day3-interface REV 01.
@@ -10,6 +10,7 @@
   Rev 01 | 07/12/2026 11:00 | Initial creation (T19)
   Rev 02 | 07/12/2026 11:45 | T20: count no longer deferred
   Rev 03 | 09/12/2026 15:00 | T35: waiting note replaced by the upload bar
+  Rev 04 | 12/12/2026 18:00 | T67: fixed signal notice above Capture, red while offline
 -->
 <section id="view-capture" class="view" hidden>
   <button type="button" id="cp-back" class="btn btn-quiet">&larr; Report</button>
@@ -21,6 +22,7 @@
     <p id="cp-msg" class="success" role="status" hidden></p>
     <p id="cp-err" class="err" role="alert" hidden></p>
     <div id="cp-pick">
+      <p id="cp-warn" class="cp-warn" role="status"><strong id="cp-warn-th"></strong><span id="cp-warn-en"></span></p>
       <button type="button" id="cp-capture" class="btn btn-primary">Capture</button>
       <p id="cp-full" class="notice" hidden>Photo limit reached for this report.</p>
       <div id="cp-input-box"></div>
@@ -92,6 +94,16 @@ var Capture = (function () {
     el('cp-err').hidden = !bad;
   }
 
+  function renderSignal() {
+    var off = navigator.onLine === false;
+    el('cp-warn-th').textContent = off ? 'ตอนนี้ไม่มีสัญญาณ ยังไม่ควรถ่ายภาพ' : 'ถ่ายภาพเฉพาะจุดที่มีสัญญาณ และรอให้อัปโหลดครบก่อนปิดหน้านี้';
+    el('cp-warn-en').textContent = off ? 'No connection now. It is better not to take photos yet.' : 'Take photos only where there is signal. Wait until all are uploaded before you close this page.';
+    el('cp-warn').className = off ? 'cp-warn bad' : 'cp-warn';
+  }
+
+  window.addEventListener('online', renderSignal);
+  window.addEventListener('offline', renderSignal);
+
   /* ---------- GPS ---------- */
   function freshFix() {
     return fix && Date.now() - fix.at <= FIX_MAX_AGE_MS ? fix : null;
@@ -154,6 +166,7 @@ var Capture = (function () {
 
   /* ---------- shot ---------- */
   function showPick() {
+    renderSignal();
     el('cp-pick').hidden = false;
     el('cp-shot').hidden = true;
     el('cp-back').hidden = false;

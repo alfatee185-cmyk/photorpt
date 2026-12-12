@@ -1,29 +1,41 @@
 <!--
   FILE    : ClientQueue.html
   PROJECT : PhotoRpt — HtmlService client
-  REV     : 03
-  DATE    : 12/12/2026 16:00
+  REV     : 04
+  DATE    : 12/12/2026 18:00
   AUTHOR  : tp
   SUMMARY : Img = shrink, stamp and thumbnail a camera picture.
             Queue = IndexedDB upload queue (memory fallback) and uploader.
             A photo leaves the queue only after the server answers ok, or when
             the user removes a failed one. Contract day3-interface REV 01.
-            The upload bar (day5-interface REV 05) is drawn here too.
+            The upload warning bar at the top of the screen (day7-interface REV 04 G)
+            is drawn here too, and the browser's own question on closing the tab.
   REVISION HISTORY:
   Rev 01 | 07/12/2026 11:00 | Initial creation (T19)
   Rev 02 | 09/12/2026 15:00 | T35: upload bar with progress and the "do not close" warning; replaces the waiting badge and note
   Rev 03 | 12/12/2026 16:00 | T56: the bar says "this page" inside LINE too; queue size drives the LINE banner
+  Rev 04 | 12/12/2026 18:00 | T67: upload bar at the top, Thai + English, colour and sign per state; beforeunload while photos wait
 -->
 <div id="ub" class="ub" hidden>
-  <div id="ub-track" class="ub-track" role="progressbar" aria-label="Photo upload" aria-valuemin="0"><div id="ub-fill" class="ub-fill"></div></div>
   <div class="ub-box">
-    <div class="ub-text" role="status">
-      <p id="ub-state" hidden></p>
-      <p id="ub-failed" class="err" hidden></p>
-      <p id="ub-keep" hidden></p>
+    <div id="ub-state" class="ub-row" hidden>
+      <span id="ub-sign" class="ub-sign" aria-hidden="true">!</span>
+      <div class="ub-text">
+        <p id="ub-th" class="ub-th" role="status"></p>
+        <p id="ub-th2" class="ub-th2"></p>
+        <p class="ub-en"><span id="ub-en" role="status"></span> <span id="ub-en2"></span></p>
+      </div>
     </div>
-    <button type="button" id="ub-open" class="btn" hidden>Open</button>
+    <div id="ub-failed" class="ub-row" hidden>
+      <span class="ub-sign" aria-hidden="true">!</span>
+      <div class="ub-text" role="status">
+        <p><span id="ub-fail-th" class="ub-th"></span> <span class="ub-th2">กรุณาตรวจสอบ</span></p>
+        <p id="ub-fail-en" class="ub-en"></p>
+      </div>
+      <button type="button" id="ub-open" class="btn" hidden>Open</button>
+    </div>
   </div>
+  <div id="ub-track" class="ub-track" role="progressbar" aria-label="Photo upload" aria-valuemin="0"><div id="ub-fill" class="ub-fill"></div></div>
 </div>
 <script>
 var Img = (function () {
@@ -336,6 +348,30 @@ var Queue = (function () {
     document.documentElement.style.setProperty('--ub', (bar.hidden ? 0 : bar.offsetHeight) + 'px');
   }
 
+  /* ---------- closing the tab ---------- */
+  var asking = false;
+  var toLogin = false;     /* our own login link unloads the page on purpose */
+
+  function ask(ev) {
+    if (toLogin) return undefined;
+    ev.preventDefault();
+    ev.returnValue = '';
+    return '';
+  }
+
+  /* extra protection only: iPhone usually ignores it */
+  function askOnClose(on) {
+    if (on === asking) return;
+    asking = on;
+    if (on) window.addEventListener('beforeunload', ask);
+    else window.removeEventListener('beforeunload', ask);
+  }
+
+  function leavingForLogin() {
+    toLogin = true;
+    setTimeout(function () { toLogin = false; }, 5000);
+  }
+
   function render() {
     var u = user();
     var bar = document.getElementById('ub');
@@ -344,11 +380,16 @@ var Queue = (function () {
     var failed = 0;
     var done = 0;
     var total = 0;
-    var state = '';
+    var th = '';
+    var th2 = '';
+    var en = '';
+    var en2 = '';
+    var off = false;
     var id;
     var i;
     /* every stored photo, also when nobody is logged in */
     App.photosWaiting(items.length);
+    askOnClose(items.length > 0);
     if (!u) {
       bar.hidden = true;
       room();
@@ -374,25 +415,37 @@ var Queue = (function () {
       return;
     }
     if (!list.length) {
-      state = 'All photos uploaded. You can close this page.';
+      th = 'อัปโหลดครบแล้ว ปิดหน้านี้ได้';
+      en = 'All photos uploaded. You can close this page.';
       if (!finished) finished = setTimeout(function () { newBatch(); render(); }, DONE_MS);
     } else if (list.length > failed) {
-      if (navigator.onLine === false || (backoff && waitErr === 'Offline')) {
-        state = 'No connection. ' + done + ' of ' + total + ' uploaded, the rest will continue by itself.';
-      } else if (backoff) {
-        state = 'Waiting to try again. ' + done + ' of ' + total + ' uploaded.';
+      off = navigator.onLine === false || (backoff && waitErr === 'Offline');
+      if (off) {
+        th = 'ไม่มีสัญญาณ อย่าปิดหน้านี้';
+        th2 = 'เหลือ ' + list.length + ' ภาพที่ยังไม่อัปโหลด ถ้าปิดตอนนี้ภาพจะหาย';
+        en = 'No connection. Do not close this page.';
+        en2 = list.length + ' photo(s) not uploaded will be lost.';
       } else {
-        state = 'Uploading photos: ' + done + ' of ' + total;
+        th = 'อย่าปิดหน้านี้ ถ้าปิด ภาพที่ยังไม่อัปโหลดจะหาย';
+        th2 = 'กำลังอัปโหลด ' + done + ' จาก ' + total + ' ภาพ';
+        en = 'Do not close this page. Photos not uploaded yet will be lost.';
+        en2 = 'Uploaded ' + done + ' of ' + total + '.';
       }
     }
-    line('ub-state', state);
-    line('ub-failed', failed ? failed + (failed === 1 ? ' photo needs attention' : ' photos need attention') : '');
-    line('ub-keep', list.length ? 'Don\'t close this page until all photos are uploaded.' : '');
+    document.getElementById('ub-state').hidden = !th;
+    document.getElementById('ub-sign').textContent = list.length ? '!' : '✓';
+    line('ub-th', th);
+    line('ub-th2', th2);
+    line('ub-en', en);
+    line('ub-en2', en2);
+    document.getElementById('ub-failed').hidden = !failed;
+    line('ub-fail-th', failed ? 'มี ' + failed + ' ภาพอัปโหลดไม่ได้' : '');
+    line('ub-fail-en', failed ? failed + ' photo(s) need attention.' : '');
     document.getElementById('ub-open').hidden = !failed;
     document.getElementById('ub-fill').style.width = Math.round(100 * done / total) + '%';
     document.getElementById('ub-track').setAttribute('aria-valuemax', total);
     document.getElementById('ub-track').setAttribute('aria-valuenow', done);
-    bar.className = 'ub' + (list.length ? '' : ' done');
+    bar.className = 'ub ' + (!list.length ? 'done' : (off || failed ? 'bad' : 'wait'));
     bar.hidden = false;
     room();
   }
@@ -581,7 +634,10 @@ var Queue = (function () {
   window.addEventListener('online', kick);
   window.addEventListener('offline', render);
   window.addEventListener('resize', room);
-  window.addEventListener('load', function () { document.getElementById('ub-open').onclick = openFailed; });
+  window.addEventListener('load', function () {
+    document.getElementById('ub-open').onclick = openFailed;
+    document.getElementById('login-line').addEventListener('click', leavingForLogin);
+  });
   window.addEventListener('pageshow', kick);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) kick(); });
   load(function () { emit(); pump(); });

@@ -307,11 +307,13 @@ def s_pdf_download(br):
         ui = pdf_ui(br)
         ui.open(T6)
         if err == "Offline":
-            ui.pg.evaluate("NETFAIL.pdfGet = 'NetworkError'")
+            ui.pg.evaluate("setNet(false)")           # day7 F: a read is tried twice, so stay offline
+            ui.click(DL, 2600)
         else:
             ui.pg.evaluate("ONCE.pdfGet = 'ServerError'")
-        ui.click(DL, 900)
+            ui.click(DL, 900)
         check("pdfGet %s: a message, Download still there" % err, ui.vis(DL) and not ui.vis(r"^Save file$") and (ui.has(OFFLINE) if err == "Offline" else ui.has("could not be loaded")), ui.text()[-500:])
+        ui.pg.evaluate("setNet(true)")
         ui.click(DL, 900)
         check("... second tap works", ui.vis(r"^Save file$"))
         ui.done_("download " + err)
@@ -439,7 +441,7 @@ def s_offline(br):
     ui = Ui(br)
     ui.pg.evaluate("setNet(false)")
     ui.home()
-    ui.click(r"^(My reports|Reports)$", 900)
+    ui.click(r"^(My reports|Reports)$", 2600)     # day7 F: after the second try
     check("list while offline says '%s', not 'server'" % OFFLINE, ui.has(OFFLINE) and not ui.has("wrong on the server"), ui.text()[:400])
     ui.pg.evaluate("setNet(true)")
     ui.done_("offline list")

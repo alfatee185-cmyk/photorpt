@@ -1,8 +1,8 @@
 // ═══════════════════════════════════════════════════════
 // FILE    : TestTools.gs
 // PROJECT : PhotoRpt — GAS Backend
-// REV     : 04
-// DATE    : 12/12/2026 18:00
+// REV     : 06
+// DATE    : 12/12/2026 23:30
 // AUTHOR  : tp
 // SUMMARY : TEMPORARY — delete this file before the pilot. Lets the one LINE
 //           account of the tester play every role (docs/contracts/day5-interface
@@ -11,12 +11,15 @@
 //           in src/ uses this file. It writes the tester's own USERS row, the
 //           two test users, signer rows on the tester's own reports, and (testEnd)
 //           the watcher rows of the test users. The log prints names only.
+//           testPdfLook draws a throw-away PDF to judge the layout.
 // ───────────────────────────────────────────────────────
 // REVISION HISTORY:
 // Rev 01 | 09/12/2026 14:00 | T36: initial creation
 // Rev 02 | 09/12/2026 15:00 | Contract REV 05: testEnd also removes the test users' watcher rows
 // Rev 03 | 09/12/2026 15:30 | testAdmin / testEnd set party OWNER again, as tp's ADMIN row had it
 // Rev 04 | 12/12/2026 18:00 | T52: testHashWhy (read-only diagnostic of hash_mismatch)
+// Rev 05 | 12/12/2026 21:00 | T61 (day7 E): testPdfLook
+// Rev 06 | 12/12/2026 23:30 | T64: testPdfLook logs whether Thai word breaks are available
 // ═══════════════════════════════════════════════════════
 
 /* role → company name. */
@@ -234,4 +237,35 @@ function testHashWhy() {
     }
   }
   Logger.log('testHashWhy done');
+}
+
+/* ======================= T61: how does the PDF look now? ======================= */
+
+/**
+ * Draws the newest COMPLETED report with the current code and saves it as
+ * LOOK_<report no>_<HHmm>.pdf in the report's folder. No sheet is written: the
+ * archived PDF, JOBS and notices stay as they are. Editor only.
+ */
+function testPdfLook() {
+  if (!isEditorCall_()) {
+    console.warn('testPdfLook refused: not run by the script owner from the editor');
+    return;
+  }
+  var t = readTab_('REPORTS'), r = null;
+  for (var i = 1; i < t.values.length; i++) {
+    var x = objFrom_('REPORTS', t.values[i]);
+    if (!x.report_id || isDeleted_(x) || String(x.status) !== 'COMPLETED' || !unq_(x.folder_id)) continue;
+    if (!r || timeOf_(x.completed_at) >= timeOf_(r.completed_at)) r = x;
+  }
+  if (!r) {
+    console.log('testPdfLook: no COMPLETED report with a folder');
+    return;
+  }
+  var photos = livePhotos_(readTab_('PHOTOS').values, String(r.report_id));
+  var blob = renderPdf_(r, photos, 'look_' + uuid_());
+  var name = 'LOOK_' + unq_(r.report_no) + '_' + Utilities.formatDate(new Date(), 'Asia/Bangkok', 'HHmm') + '.pdf';
+  blob.setName(name);
+  DriveApp.getFolderById(unq_(r.folder_id)).createFile(blob);
+  console.log('testPdfLook: saved ' + name);
+  console.log('word breaks: ' + (thaiSegmenter_() ? 'Segmenter' : 'none'));
 }

@@ -1,8 +1,8 @@
 // ═══════════════════════════════════════════════════════
 // FILE    : Pdf.gs
 // PROJECT : PhotoRpt — GAS Backend
-// REV     : 07
-// DATE    : 12/12/2026 19:00
+// REV     : 12
+// DATE    : 12/12/2026 23:45
 // AUTHOR  : tp
 // SUMMARY : The archived A4 PDF (docs/contracts/day5-interface): JOBS rows,
 //           pdfBuild / pdfStatus / pdfGet / pdfEmail, the sweep's part, and
@@ -21,6 +21,16 @@
 // Rev 06 | 12/12/2026 17:00 | T50: QR 72 pt (2.54 cm) for paper scanning
 // Rev 07 | 12/12/2026 19:00 | T55 (day7 D): no date / GPS line under a photo (both are burned in);
 //        |                  | a flag line in words only when the photo has flags
+// Rev 08 | 12/12/2026 21:00 | T61 (day7 E): look of mockup A: IBM Plex Sans Thai with its own widths,
+//        |                  | title header + 4-column details, one photo size per report (3×2 or
+//        |                  | 2×3 by shape), flag chip on the photo, open sign-off strip; renderPdf_
+// Rev 09 | 12/12/2026 22:00 | T61 (day7 E.3): photos top-aligned with number and caption right under
+//        |                  | them; grids in PDF_GRIDS; landscape caption area 28, cells in full columns
+// Rev 10 | 12/12/2026 23:00 | T61 (qa): lines break inside long runs instead of at an early space; the
+//        |                  | last line of a clipped text is filled; "Rev n" on the report no's baseline
+// Rev 11 | 12/12/2026 23:30 | T64: inside a Thai run a line ends at a word boundary (Intl.Segmenter,
+//        |                  | where the runtime has it)
+// Rev 12 | 12/12/2026 23:45 | T69: COMPLETED sits in the middle of its chip (measured in the real PDF)
 // ═══════════════════════════════════════════════════════
 
 var PDF_MAX_TRIES = 3;
@@ -31,11 +41,16 @@ var PDF_TMP_AGE_MS = 3600000;
 var PDF_RUN_MS = 150000;         /* build + sending; the sweep has used up to 90 s before it (limit 6 min) */
 
 var PDF_INSET = 7.2;             /* fixed padding inside a Slides text box */
-var PDF_EDGE = 41.5;             /* where content starts: text boxes then stay inside the 34 pt margin */
-var PDF_FONT = 'Sarabun';        /* has Thai */
-var PDF_LINE = 1.35;             /* line height / font size */
-var PDF_NAVY = '#1F3A5F', PDF_GREY = '#6B7280', PDF_INK = '#111827', PDF_RULE = '#D1D5DB', PDF_CELL = '#F3F4F6';
-var PDF_BAR_H = 30, PDF_QR = 72, PDF_GUTTER = 8, PDF_STRIP_H = 72, PDF_CAP_H = 24, PDF_FLAG_H = 10;
+var PDF_EDGE = 34;               /* page margin: where content starts */
+var PDF_FONT = 'IBM Plex Sans Thai';
+var PDF_LINE = 1.65;             /* line height / font size, this font's own */
+var PDF_MOCK_LINE = 1.35;        /* text positions are given as in the mockup, which used this */
+var PDF_BASELINE = 0.966;        /* baseline below a mockup position, per point of size (ascender 1.116) */
+var PDF_NAVY = '#0F2742', PDF_INK = '#111827', PDF_GREY = '#64748B', PDF_SUB = '#475569', PDF_RULE = '#CBD5E1';
+var PDF_GREEN = '#0B7A4B', PDF_GREEN_BG = '#E7F5EE', PDF_AMBER = '#92400E', PDF_AMBER_BG = '#FEF3C7', PDF_FOOT = '#94A3B8';
+var PDF_QR = 72, PDF_GUTTER = 12, PDF_ROW_GAP = 10, PDF_STRIP_H = 84;
+/* The two photo grids: columns x rows per page, cell width / height, height kept for the caption. */
+var PDF_GRIDS = { portrait: { cols: 3, rows: 2, ratio: 3 / 4, cap: 34 }, landscape: { cols: 2, rows: 3, ratio: 4 / 3, cap: 28 } };
 /* the words of FLAG_TEXT in ClientDetail.html */
 var PDF_FLAG_TEXT = { no_gps: 'No GPS', low_gps_accuracy: 'GPS not accurate', clock_skew: 'Phone clock is wrong', old_file: 'Older photo' };
 var PDF_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -217,7 +232,7 @@ function pdfStore_(claim, fileId) {
 
 /** Draw, export and save one claimed job. Outside the lock. Never throws. */
 function buildPdf_(claim) {
-  var r = claim.r, reportId = String(r.report_id), copy = null, file = null, taken = false;
+  var r = claim.r, reportId = String(r.report_id), file = null, taken = false;
   try {
     var photos = livePhotos_(readTab_('PHOTOS').values, reportId);
     if (cellText_(r.content_hash) !== contentHash_(r, photos)) {
@@ -231,10 +246,7 @@ function buildPdf_(claim) {
       folderId = reportFolderId_(reportId);
       if (!folderId) throw err_('ServerError', 'no report folder');
     }
-    var system = DriveApp.getFolderById(reqProp_('SYSTEM_FOLDER_ID'));
-    copy = DriveApp.getFileById(reqProp_('A4_TEMPLATE_ID')).makeCopy(PDF_TMP_PREFIX + claim.job_id, system);
-    drawPdf_(copy.getId(), r, photos);
-    var blob = DriveApp.getFileById(copy.getId()).getAs('application/pdf');
+    var blob = renderPdf_(r, photos, claim.job_id);
     blob.setName(unq_(r.report_no) + '_R' + (Number(r.rev) || 0) + '.pdf');
     file = DriveApp.getFolderById(folderId).createFile(blob);
     taken = pdfStore_(claim, file.getId());
@@ -243,8 +255,18 @@ function buildPdf_(claim) {
     console.error('buildPdf_ ' + reportId + ' ' + (e && e.stack ? e.stack : e));
     if (file && !taken) trashFiles_([file]);
     pdfError_(claim, (e && e.name) || 'Error', false);
+  }
+}
+
+/** The PDF of the report as a blob, drawn on a throw-away copy of the blank file. Writes no sheet. */
+function renderPdf_(r, photos, tag) {
+  var system = DriveApp.getFolderById(reqProp_('SYSTEM_FOLDER_ID'));
+  var copy = DriveApp.getFileById(reqProp_('A4_TEMPLATE_ID')).makeCopy(PDF_TMP_PREFIX + tag, system);
+  try {
+    drawPdf_(copy.getId(), r, photos);
+    return DriveApp.getFileById(copy.getId()).getAs('application/pdf');
   } finally {
-    if (copy) trashFiles_([copy]);
+    trashFiles_([copy]);
   }
 }
 
@@ -381,54 +403,128 @@ function isMark_(n) {
   return n === 0x0E31 || (n >= 0x0E34 && n <= 0x0E3A) || (n >= 0x0E47 && n <= 0x0E4E) || (n >= 0x300 && n <= 0x36F);
 }
 
-/** Width of one character in font sizes, rounded up: Sarabun, other scripts full width. */
-function charWidth_(c) {
+/* IBM Plex Sans Thai advance widths in 1/1000 of the font size: ASCII 32-126, Thai U+0E01-0E5B
+   (0 = no own width: the marks above and below). Read from the Google Fonts files. */
+var PDF_W_ASCII = [
+  236, 284, 419, 713, 598, 927, 694, 242, 335, 335, 450, 600, 272, 399, 272, 383,
+  600, 600, 600, 600, 600, 600, 600, 600, 600, 600, 292, 292, 600, 600, 600, 477,
+  891, 641, 653, 621, 671, 583, 559, 695, 707, 400, 510, 634, 501, 812, 707, 708,
+  606, 708, 640, 581, 572, 678, 609, 891, 613, 593, 580, 317, 383, 317, 600, 565,
+  600, 534, 580, 503, 580, 549, 324, 528, 568, 250, 250, 527, 272, 873, 568, 560,
+  580, 580, 367, 487, 351, 568, 492, 768, 507, 499, 464, 343, 314, 343, 600];
+var PDF_W_ASCII_B = [
+  236, 320, 493, 632, 601, 974, 721, 268, 338, 338, 601, 600, 310, 403, 310, 460,
+  600, 600, 600, 600, 600, 600, 600, 600, 600, 600, 330, 330, 600, 600, 600, 500,
+  903, 685, 667, 651, 697, 607, 585, 719, 724, 432, 559, 696, 530, 819, 724, 714,
+  656, 714, 674, 624, 584, 694, 650, 973, 673, 649, 607, 334, 460, 334, 600, 556,
+  600, 569, 608, 517, 608, 562, 361, 552, 596, 286, 286, 577, 303, 894, 596, 564,
+  608, 608, 404, 504, 383, 596, 538, 841, 560, 534, 518, 372, 402, 372, 600];
+var PDF_W_THAI = [
+  611, 561, 589, 636, 651, 626, 544, 574, 592, 556, 584, 937, 916, 609, 609, 619,
+  640, 958, 935, 639, 654, 614, 596, 548, 606, 616, 616, 687, 687, 721, 721, 609,
+  596, 600, 532, 611, 579, 606, 536, 670, 647, 613, 590, 648, 604, 634, 519, 417,
+  0, 483, 483, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 641, 316,
+  576, 316, 316, 316, 483, 569, 0, 0, 0, 0, 0, 0, 0, 0, 640, 592,
+  562, 758, 723, 556, 556, 572, 841, 602, 655, 723, 1410];
+var PDF_W_THAI_B = [
+  640, 570, 610, 670, 691, 657, 550, 567, 608, 566, 606, 941, 924, 647, 647, 635,
+  658, 960, 953, 633, 677, 640, 627, 561, 631, 621, 621, 699, 699, 746, 746, 647,
+  623, 601, 552, 629, 600, 632, 528, 720, 678, 640, 622, 681, 597, 656, 596, 407,
+  0, 519, 519, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 665, 326,
+  605, 326, 326, 326, 519, 601, 0, 0, 0, 0, 0, 0, 0, 0, 666, 590,
+  554, 834, 741, 554, 554, 554, 855, 633, 702, 833, 1458];
+
+/** Width of one character in font sizes. Scripts the font lacks: a full width or a digit's. */
+function charWidth_(c, bold) {
   var n = c.charCodeAt(0);
   if (isMark_(n)) return 0;
-  if (n >= 0x0E00 && n <= 0x0E7F) return 0.62;
+  if (n >= 32 && n <= 126) return (bold ? PDF_W_ASCII_B : PDF_W_ASCII)[n - 32] / 1000;
+  if (n >= 0x0E01 && n <= 0x0E5B) return (bold ? PDF_W_THAI_B : PDF_W_THAI)[n - 0x0E01] / 1000;
   if (n >= 0x2E80) return 1.05;
-  if (' .,:;!|\'()il'.indexOf(c) !== -1) return 0.32;
-  if ('MW@%mw'.indexOf(c) !== -1) return 0.92;
-  if (c >= 'A' && c <= 'Z') return 0.68;
-  return 0.56;
+  if (n === 0x2014) return 0.78;
+  if (n === 0x2026) return bold ? 0.9 : 0.81;
+  if (n === 0xB7) return 0.36;
+  return 0.6;
 }
 
-/** The lines the text takes at this size in this width. Breaks at spaces, else inside a long run. */
-function wrapText_(text, size, width) {
+/** May a line end just before s[i]? Never inside a consonant + vowel / tone group or a surrogate pair. */
+function canBreak_(s, i) {
+  var n = s.charCodeAt(i), before = s.charCodeAt(i - 1);
+  if (isMark_(n) || (n >= 0xDC00 && n <= 0xDFFF)) return false;
+  if (n === 0x0E30 || n === 0x0E32 || n === 0x0E33 || n === 0x0E45) return false;     /* vowels after it */
+  return !(before >= 0x0E40 && before <= 0x0E44);                                    /* vowels before it */
+}
+
+var PDF_SEG;                     /* Thai word segmenter; null = this runtime has none */
+
+function thaiSegmenter_() {
+  if (PDF_SEG === undefined) {
+    try {
+      var seg = new Intl.Segmenter('th', { granularity: 'word' });
+      seg.segment('\u0E01').containing(0);
+      PDF_SEG = seg;
+    } catch (e) {
+      PDF_SEG = null;
+    }
+  }
+  return PDF_SEG;
+}
+
+/** The last word start at or before para[at] within its space-free run, or -1 when unknown. */
+function wordStart_(para, at, cache) {
+  var seg = thaiSegmenter_();
+  if (!seg || para.charAt(at) === ' ') return -1;
+  try {
+    var from = para.lastIndexOf(' ', at) + 1, to = para.indexOf(' ', at);
+    if (cache.from !== from) {
+      cache.words = seg.segment(para.slice(from, to === -1 ? para.length : to));
+      cache.from = from;
+    }
+    return from + cache.words.containing(at - from).index;
+  } catch (e) {
+    return -1;
+  }
+}
+
+/**
+ * The lines the text takes at this size in this width. Breaks at the last space when
+ * that leaves the line at least 60% full or the word after it is Latin, else inside
+ * the run (Thai has no spaces): at a Thai word boundary when one is known, else by
+ * character, not splitting a Latin word there when it can be helped.
+ */
+function wrapText_(text, size, width, bold) {
   var room = width * 0.94 / size, out = [];
+  var wide = function (t) { return textWidth_(t, 1, bold); }, alnum = /[A-Za-z0-9]/, thai = /[\u0E01-\u0E5B]/;
   String(text).split(/\r\n|\r|\n/).forEach(function (para) {
-    var line = '', used = 0, space = -1;
+    var line = '', cache = {};
     for (var i = 0; i < para.length; i++) {
-      var c = para.charAt(i), w = charWidth_(c), n = para.charCodeAt(i);
-      var keep = isMark_(n) || (n >= 0xDC00 && n <= 0xDFFF);          /* never split these off */
-      if (used + w > room && line && !keep) {
-        if (space > 0 && c !== ' ') {
-          out.push(line.slice(0, space));
-          line = line.slice(space + 1);
-        } else {
-          out.push(line);
-          line = '';
+      var c = para.charAt(i);
+      while (line && wide(line + c) > room) {
+        var full = line + c, space = line.lastIndexOf(' '), cut = line.length, k;
+        if (c !== ' ') {
+          if (space > 0 && (wide(line.slice(0, space)) >= 0.6 * room || /^[!-~]+$/.test(full.slice(space + 1)))) {
+            cut = space;
+          } else {
+            while (cut > 0 && !canBreak_(full, cut)) cut--;
+            var base = i - line.length;                          /* line = para.slice(base, i) */
+            k = thai.test(full.charAt(cut - 1) + full.charAt(cut)) ? wordStart_(para, base + cut, cache) - base : -1;
+            if (k > 0 && k <= cut && canBreak_(full, k)) {
+              cut = k;
+            } else {
+              for (k = cut; k > 0 && alnum.test(full.charAt(k)) && alnum.test(full.charAt(k - 1)); k--) continue;
+              if (k < cut && k > 0 && wide(line.slice(0, k)) >= 0.6 * room) cut = k;
+            }
+            if (!cut) break;                                     /* one group wider than the line */
+          }
         }
-        used = 0; space = -1;
-        for (var k = 0; k < line.length; k++) used += charWidth_(line.charAt(k));
-        if (c === ' ' && !line) continue;
+        out.push(line.slice(0, cut).replace(/ +$/, ''));
+        line = line.slice(cut).replace(/^ +/, '');
       }
-      if (c === ' ') space = line.length;
-      line += c; used += w;
+      if (c !== ' ' || line) line += c;
     }
     out.push(line);
   });
   return out;
-}
-
-/** The largest size from `size` down (not under 4) at which the one-paragraph text fits w × h. */
-function fitText_(text, size, w, h) {
-  var s = String(text).replace(/\s+/g, ' ').trim() || '-', lines = wrapText_(s, size, w);
-  while (size > 4 && lines.length * size * PDF_LINE > h) {
-    size -= 0.5;
-    lines = wrapText_(s, size, w);
-  }
-  return { text: s, size: size, lines: lines.length };
 }
 
 /** dd MMM yyyy HH:mm in Bangkok, '-' when empty. */
@@ -450,11 +546,11 @@ function pdfFlags_(p) {
 /* ======================= layout ======================= */
 
 /* Items of a page: {kind: 'text'|'box'|'image', x, y, w, h, ...}. x..h = the visible area. */
-/** Text with a colour. opt: bold, center, color. */
+/** Text with a colour. opt: bold, center, right, color. */
 function textItem_(page, x, y, w, h, text, size, opt) {
   var o = opt || {};
   page.push({ kind: 'text', x: x, y: y, w: w, h: h, text: String(text), size: size, bold: !!o.bold, center: !!o.center,
-    color: o.color || '' });
+    right: !!o.right, color: o.color || '' });
 }
 
 /** Rectangle. fill = colour or '' (none); line = colour, '' (default grey) or false (no border). */
@@ -489,109 +585,203 @@ function qrBlob_(url) {
   return Utilities.newBlob(Utilities.base64Decode(data.slice(data.indexOf(',') + 1)), 'image/gif', 'qr.gif');
 }
 
-function textWidth_(s, size) {
+function textWidth_(s, size, bold) {
   var w = 0;
-  for (var i = 0; i < s.length; i++) w += charWidth_(s.charAt(i));
+  for (var i = 0; i < s.length; i++) w += charWidth_(s.charAt(i), bold);
   return w * size;
 }
 
-/** One paragraph in at most maxLines lines; the last one ends with "…" when text is cut. */
-function clipText_(text, size, w, maxLines) {
-  var s = String(text).replace(/\s+/g, ' ').trim(), lines = wrapText_(s, size, w);
+/**
+ * One paragraph in at most maxLines lines. When text is cut, the last line is filled
+ * with it character by character and ends with "…".
+ */
+function clipText_(text, size, w, maxLines, bold) {
+  var s = String(text).replace(/\s+/g, ' ').trim(), lines = wrapText_(s, size, w, bold);
   if (lines.length <= maxLines) return { lines: lines, clipped: false };
-  var out = lines.slice(0, maxLines), last = out[maxLines - 1], room = w * 0.94;
-  while (last && textWidth_(last + '…', size) > room) last = last.slice(0, -1);
-  out[maxLines - 1] = last + '…';
+  var out = lines.slice(0, maxLines - 1), at = 0, room = w * 0.94;
+  out.forEach(function (l) {
+    at = s.indexOf(l, at) + l.length;
+    while (s.charAt(at) === ' ') at++;
+  });
+  var rest = s.slice(at), end = 0;
+  while (end < rest.length && textWidth_(rest.slice(0, end + 1) + '…', size, bold) <= room) end++;
+  while (end > 0 && !canBreak_(rest, end)) end--;
+  out.push(rest.slice(0, end).replace(/ +$/, '') + '…');
   return { lines: out, clipped: true };
 }
 
-/**
- * Label + value cells in a row at x0. cells = [[label, value]] (1 = full width, 2 = two
- * columns). Values are shrunk to at most maxLines. o = {size, label, bold}. Returns the new y.
- */
-function fieldRow_(page, x0, y, cw, cells, maxLines, o) {
-  var op = o || {}, size = op.size || 8, label = op.label || 56, col = cw / cells.length, tallest = size * PDF_LINE;
-  cells.forEach(function (cell, k) {
-    var x = x0 + k * col, w = col - label - 6;
-    var f = fitText_(cell[1], size, w, maxLines * size * PDF_LINE), h = f.lines * f.size * PDF_LINE;
-    textItem_(page, x, y, label, size * PDF_LINE, cell[0], size, { color: PDF_GREY });
-    textItem_(page, x + label, y, w, h, f.text, f.size, { bold: !!op.bold, color: PDF_INK });
-    tallest = Math.max(tallest, h);
-  });
-  return y + tallest + 2.5;
+/** One line: the size goes down to min, then the text is cut with "…". */
+function fitLine_(text, size, min, w, bold) {
+  var s = String(text).replace(/\s+/g, ' ').trim();
+  while (size > min && textWidth_(s, size, bold) > w * 0.94) size -= 0.5;
+  var c = clipText_(s, size, w, 1, bold);
+  return { text: c.lines[0], size: size, clipped: c.clipped };
 }
 
 /**
- * The header band and the key/value block, the same on every page.
- * Returns {items, bottom, remarksFull} (remarksFull = the remarks were cut to one line).
+ * Text placed as in the mockup: y = the top of a 1.35 line box. The box this font
+ * needs starts a little higher so the letters stand in the same place. opt.h cuts
+ * the box short where the next line begins.
+ */
+function lineItem_(page, x, y, w, size, text, opt) {
+  var o = opt || {}, lines = String(text).split('\n').length;
+  textItem_(page, x, y - (PDF_LINE - PDF_MOCK_LINE) / 2 * size, w, o.h || lines * size * PDF_LINE, text, size, o);
+}
+
+/** A thin filled rectangle. */
+function ruleItem_(page, x, y, w, h, color) {
+  boxItem_(page, x, y, w, h, color, false);
+}
+
+/**
+ * The title block and the details grid, the same on every page.
+ * Returns {items, bottom, remarksFull} (bottom = where the photos start,
+ * remarksFull = the remarks when they were cut to one line).
  */
 function headerItems_(d, pw) {
   var items = [], r = d.r, M = PDF_EDGE, cw = pw - 2 * M, v = function (s) { return unq_(s) || '-'; };
-  boxItem_(items, 0, 0, pw, PDF_BAR_H, PDF_NAVY, false);
-  textItem_(items, M, 9, 200, 13, 'INSPECTION PHOTO REPORT', 10.5, { bold: true, color: '#FFFFFF' });
-  var right = pw - M;
-  if (d.logoRight) { imageItem_(items, right - 56, 4, 56, 22, d.logoLoad(d.logoRight), true); right -= 62; }
-  if (d.logoLeft) { imageItem_(items, right - 56, 4, 56, 22, d.logoLoad(d.logoLeft), true); right -= 62; }
-  var pw2 = right - 6 - (M + 205);
-  if (d.project && pw2 > 40) {
-    var pj = fitText_(d.project, 8, pw2, 11);
-    textItem_(items, M + 205, 10, pw2, 11, pj.text, pj.size, { color: '#FFFFFF' });
+  var qrX = pw - M - PDF_QR, chipX = qrX - 92, right = chipX - 8, titleW = 244;
+  imageItem_(items, qrX, 22, PDF_QR, PDF_QR, d.qrLoad);
+  boxItem_(items, chipX, 27, 80, 18, PDF_GREEN_BG, false);
+  lineItem_(items, chipX, 33, 80, 7.5, 'COMPLETED', { bold: true, center: true, color: PDF_GREEN });
+  [d.logoRight, d.logoLeft].forEach(function (id) {
+    if (!id) return;
+    imageItem_(items, right - 52, 40, 52, 22, d.logoLoad(id), true);
+    right -= 56;
+  });
+  if (d.project) {
+    var pj = fitLine_(String(d.project).toUpperCase(), 7.5, 5.5, chipX - M - 8, true);
+    lineItem_(items, M, 26, chipX - M - 8, pj.size, pj.text, { bold: true, color: PDF_GREY, h: 9 });
   }
-  var top = PDF_BAR_H + 8, bw = cw - PDF_QR - 10, col = bw / 2, y = top;
-  imageItem_(items, pw - M - PDF_QR, top, PDF_QR, PDF_QR, d.qrLoad);
-  y = fieldRow_(items, M, y, bw, [['Report No', unq_(r.report_no) + '     Rev ' + (Number(r.rev) || 0)]], 1, { size: 10, bold: true });
-  y = fieldRow_(items, M, y, bw, [['Station / KP', v(r.station_kp)], ['Discipline', v(r.discipline)]], 2);
-  y = fieldRow_(items, M, y, bw, [['Inspection item', v(r.title)]], 2);
-  var rfi = [['RFI No', v(r.rfi_no)], ['Vendor / Sub', v(r.vendor_name)]];
-  y = fieldRow_(items, M, y, bw, rfi, 2);
-  var lat = numOrNull_(r.lat), lon = numOrNull_(r.lon);
-  y = fieldRow_(items, M, y, bw, [['Inspection date', pdfDate_(r.inspection_at)],
-    ['Location', lat === null || lon === null ? '-' : lat.toFixed(6) + ', ' + lon.toFixed(6)]], 2);
-  var sys = unq_(r.system_package);
-  if (sys) y = fieldRow_(items, M, y, bw, [['System / Package', sys]], 2);
+  lineItem_(items, M, 37, titleW, 19, 'Inspection Photo Report', { bold: true, color: PDF_NAVY, h: 28 });
+  var no = fitLine_(unq_(r.report_no), 9.5, 7, chipX - M - 60, true), noW = textWidth_(no.text, no.size, true) / 0.94 + 2;
+  lineItem_(items, M, 64, noW, no.size, no.text, { bold: true, color: PDF_NAVY });
+  lineItem_(items, M + noW + 8, 64 + PDF_BASELINE * (no.size - 8.5), 48, 8.5, 'Rev ' + (Number(r.rev) || 0), { color: PDF_GREY });
+  ruleItem_(items, M, 100, cw, 1.6, PDF_NAVY);
+
+  var lat = numOrNull_(r.lat), lon = numOrNull_(r.lon), more = [], sys = unq_(r.system_package), con = unq_(d.contractNo);
+  var rows = [
+    [['STATION / KP', v(r.station_kp), 1], ['DISCIPLINE', v(r.discipline), 1], ['INSPECTION DATE', pdfDate_(r.inspection_at), 1],
+      ['VENDOR / SUB', v(r.vendor_name), 1]],
+    [['INSPECTION ITEM', v(r.title), 2], ['RFI NO', v(r.rfi_no), 1],
+      ['LOCATION', lat === null || lon === null ? '-' : lat.toFixed(6) + ', ' + lon.toFixed(6), 1]]
+  ];
+  if (sys) more.push(['SYSTEM / PACKAGE', sys, 2]);
+  if (con) more.push(['CONTRACT NO', con, 2]);
+  if (more.length) rows.push(more);
   var remarks = unq_(r.remarks), full = false;
-  if (remarks) {
-    var c = clipText_(remarks, 8, bw - 56 - 6, 1);
-    full = c.clipped;
-    y = fieldRow_(items, M, y, bw, [['Remarks', c.lines.join(' ')]], 1);
-  }
-  return { items: items, bottom: Math.max(y, top + PDF_QR) + 4, remarksFull: full ? remarks : '' };
+  if (remarks) rows.push([['REMARKS', remarks, 4]]);
+  var y = 108, q = cw / 4;
+  rows.forEach(function (row) {
+    var x = M;
+    row.forEach(function (cell) {
+      var w = q * cell[2] - 6, f = fitLine_(cell[1], 9, cell[0] === 'REMARKS' ? 9 : 7, w, true);
+      if (cell[0] === 'REMARKS') full = f.clipped;
+      lineItem_(items, x, y, w, 6, cell[0], { bold: true, color: PDF_GREY, h: 8 });
+      lineItem_(items, x, y + 8.5, w, f.size, f.text, { bold: true, color: PDF_INK });
+      x += q * cell[2];
+    });
+    y += 27;
+  });
+  ruleItem_(items, M, y, cw, 0.6, PDF_RULE);
+  return { items: items, bottom: y + 10, remarksFull: full ? remarks : '' };
 }
 
-/** One sign-off box. g = the live signature of the party, or undefined. */
-function signBox_(page, d, x, y, w, party, label, g) {
-  boxItem_(page, x, y, w, PDF_STRIP_H, '', PDF_RULE);
-  var inner = w - 10, left = x + 5;
-  textItem_(page, left, y + 3, inner, 10, label, 7, { center: true, color: PDF_GREY });
+/** One sign-off column. g = the live signature of the party, or undefined. */
+function signColumn_(page, d, x, sy, w, k, party, label, g) {
+  if (k) ruleItem_(page, x, sy + 8, 0.6, 70, PDF_RULE);
+  var left = x + (k ? 10 : 0), edge = x + w - (k < 2 ? 10 : 0), inner = w - 14, dw = 0;
+  if (g) {
+    var dec = PDF_DECISIONS[g.decision] || String(g.decision);
+    dw = textWidth_(dec, 6.8, true) / 0.94 + 2;
+    lineItem_(page, edge - dw, sy + 7, dw, 6.8, dec, { bold: true, right: true, color: PDF_GREEN });
+  }
+  var pl = fitLine_(label.toUpperCase(), 6.5, 5, edge - left - dw - (dw ? 3 : 0), true);
+  lineItem_(page, left, sy + 7, edge - left - dw - (dw ? 3 : 0), pl.size, pl.text, { bold: true, color: PDF_GREY });
   if (!g) {
-    textItem_(page, left, y + 28, inner, 14, '—', 11, { center: true, color: PDF_GREY });
+    lineItem_(page, left, sy + 28, inner, 11, '—', { color: PDF_GREY });
     return;
   }
   if (!d.sig[party]) d.sig[party] = memo_(driveBlob_(g.sig_file_id));
-  imageItem_(page, left, y + 13, inner, 26, d.sig[party]);
-  var name = fitText_(cellText_(g.signer_name), 8, inner, 11);
-  textItem_(page, left, y + 40, inner, 11, name.text, name.size, { center: true, bold: true, color: PDF_INK });
-  var pc = fitText_([cellText_(g.signer_position), cellText_(g.company)].filter(function (s) { return s; }).join(' · ') || '-', 7, inner, 9.5);
-  textItem_(page, left, y + 51, inner, 9.5, pc.text, pc.size, { center: true, color: PDF_GREY });
-  var dd = fitText_(pdfDate_(g.signed_at) + ' · ' + (PDF_DECISIONS[g.decision] || String(g.decision)), 7, inner, 9.5);
-  textItem_(page, left, y + 61, inner, 9.5, dd.text, dd.size, { center: true, color: PDF_INK });
+  imageItem_(page, left, sy + 18, 90, 30, d.sig[party]);
+  page[page.length - 1].left = true;
+  var name = fitLine_(cellText_(g.signer_name), 8.5, 6, inner, true);
+  lineItem_(page, left, sy + 50, inner, name.size, name.text, { bold: true, color: PDF_INK, h: 11.5 });
+  var pc = fitLine_([cellText_(g.signer_position), cellText_(g.company)].filter(function (s) { return s; }).join(', ') || '-',
+    7, 5.5, inner);
+  lineItem_(page, left, sy + 61.5, inner, pc.size, pc.text, { color: PDF_SUB, h: 10 });
+  lineItem_(page, left, sy + 71.5, inner, 7, pdfDate_(g.signed_at), { color: PDF_SUB });
 }
 
-/** The three sign-off boxes of every page. */
-function signStrip_(page, d, pw, y) {
-  var M = PDF_EDGE, gap = 6, w = (pw - 2 * M - 2 * gap) / 3;
-  PDF_PARTIES.forEach(function (p, k) { signBox_(page, d, M + k * (w + gap), y, w, p[0], p[1], d.signed[p[0]]); });
+/** The sign-off strip of every page: a navy line and three columns. */
+function signStrip_(page, d, pw, sy) {
+  var M = PDF_EDGE, w = (pw - 2 * M) / 3;
+  ruleItem_(page, M, sy, pw - 2 * M, 1.6, PDF_NAVY);
+  PDF_PARTIES.forEach(function (p, k) { signColumn_(page, d, M + k * w, sy, w, k, p[0], p[1], d.signed[p[0]]); });
 }
 
-/** One photo cell: grey cell, the photo fitted inside, number, caption, flags if any. */
-function photoCell_(page, p, n, x, y, w, h) {
-  var flags = pdfFlags_(p), imgH = h - PDF_CAP_H - (flags ? PDF_FLAG_H : 0) - 3;
-  boxItem_(page, x, y, w, imgH, PDF_CELL, false);
-  imageItem_(page, x + 2, y + 2, w - 4, imgH - 4, driveBlob_(p.file_id));
-  var cy = y + imgH + 3, cap = clipText_(cellText_(p.caption), 8, w - 24, 2);
-  textItem_(page, x, cy, 22, 11, '#' + n, 8, { bold: true, color: PDF_INK });
-  textItem_(page, x + 22, cy, w - 24, 22, cap.lines.join('\n') || ' ', 8, { color: PDF_INK });
-  if (flags) textItem_(page, x, cy + 22, w, PDF_FLAG_H, clipText_(flags, 7, w, 1).lines[0], 7, { color: PDF_GREY });
+/** {w, h} from the header of a JPEG or PNG, or null. bytes = blob bytes (signed). */
+function imageSize_(bytes) {
+  var b = function (i) { return bytes[i] & 255; }, two = function (i) { return b(i) * 256 + b(i + 1); };
+  if (b(0) === 0x89 && b(1) === 0x50) return { w: two(16) * 65536 + two(18), h: two(20) * 65536 + two(22) };
+  if (b(0) !== 0xFF || b(1) !== 0xD8) return null;
+  for (var i = 2; i + 8 < bytes.length && b(i) === 0xFF;) {
+    var m = b(i + 1);
+    if (m >= 0xC0 && m <= 0xCF && m !== 0xC4 && m !== 0xC8 && m !== 0xCC) return { w: two(i + 7), h: two(i + 5) };
+    i += 2 + two(i + 2);
+  }
+  return null;
+}
+
+/** {w, h} of each photo from its thumbnail, null when it cannot be read. */
+function pdfShapes_(photos) {
+  return photos.map(function (e) {
+    try {
+      return imageSize_(DriveApp.getFileById(unq_(e.p.thumb_file_id)).getBlob().getBytes());
+    } catch (err) {
+      console.warn('pdfShapes_ thumbnail not read ' + (err && err.name));
+      return null;
+    }
+  });
+}
+
+/**
+ * The grid of a whole report: portrait when half or more of the photos are not wider
+ * than tall (unreadable counts as portrait), with the one cell size of all its pages.
+ */
+function pdfGrid_(shapes, cw, top, bottom) {
+  var wide = shapes.filter(function (s) { return s && s.w > s.h; }).length;
+  var k = (shapes.length - wide) * 2 >= shapes.length ? PDF_GRIDS.portrait : PDF_GRIDS.landscape;
+  var colW = (cw - (k.cols - 1) * PDF_GUTTER) / k.cols, rowH = (bottom - top - (k.rows - 1) * PDF_ROW_GAP) / k.rows;
+  var w = Math.min(colW, (rowH - k.cap) * k.ratio), h = w / k.ratio;
+  return { cols: k.cols, rows: k.rows, per: k.cols * k.rows, w: w, h: h, x: PDF_EDGE + (colW - w) / 2, y: top,
+    dx: colW + PDF_GUTTER, dy: h + k.cap + PDF_ROW_GAP };
+}
+
+/**
+ * One photo in its cell (x, y, w, h): fitted to the width or height at the top, with
+ * number and caption right under it. The border and flag chip are drawn on the picture.
+ */
+function photoCell_(page, p, n, x, y, w, h, shape) {
+  var ih = shape && shape.w ? Math.min(h, w * shape.h / shape.w) : h;
+  imageItem_(page, x, y, w, ih, driveBlob_(p.file_id));
+  var it = page[page.length - 1];
+  it.top = true;
+  it.frame = PDF_RULE;
+  it.chip = pdfFlags_(p);
+  var cap = clipText_(cellText_(p.caption), 8, w - 18, 2);
+  lineItem_(page, x, y + ih + 4, 18, 8, (n < 10 ? '0' : '') + n, { bold: true, color: PDF_NAVY });
+  lineItem_(page, x + 18, y + ih + 4, w - 18, 8, cap.lines.join('\n') || ' ', { color: PDF_INK });
+}
+
+/** The amber chip inside the top right corner of a drawn photo {x, y, w, h}: box and text items. */
+function chipItems_(rect, text) {
+  var size = 6.5, lines = wrapText_(text, size, rect.w - 20, true), lh = size * PDF_LINE;
+  var w = Math.max.apply(null, lines.map(function (l) { return textWidth_(l, size, true); })) + 8;
+  var x = rect.x + rect.w - w - 6, y = rect.y + 6, out = [];
+  boxItem_(out, x, y, w, lines.length * lh + 1.5, PDF_AMBER_BG, false);
+  textItem_(out, x, y + 0.7, w, lines.length * lh, lines.join('\n'), size, { bold: true, center: true, color: PDF_AMBER });
+  return out;
 }
 
 /** Comments (and remarks that were cut in the header) as lines {text, bold}. */
@@ -619,20 +809,19 @@ function noteItems_(page, rows, x, y, w) {
 }
 
 /**
- * All pages, each the same frame: header, 2 × 3 photo grid, sign-off strip, footer.
+ * All pages, each the same frame: header, photo grid, sign-off strip, footer.
  * Comments and full remarks sit above the strip on the last page, or on extra pages.
  */
 function layoutPdf_(d, pw, ph) {
-  var M = PDF_EDGE, cw = pw - 2 * M, footTop = ph - PDF_EDGE - 10, stripTop = footTop - 6 - PDF_STRIP_H;
-  var hdr = headerItems_(d, pw), gridTop = hdr.bottom + 6, gridBottom = stripTop - 6, lh = 8 * PDF_LINE;
-  var cellH = (gridBottom - gridTop - 2 * PDF_GUTTER) / 3, cellW = (cw - PDF_GUTTER) / 2;
-  var n = d.photos.length, count = Math.max(1, Math.ceil(n / 6)), plans = [], i;
-  for (i = 0; i < count; i++) plans.push({ from: i * 6, notes: [] });
+  var M = PDF_EDGE, cw = pw - 2 * M, footTop = ph - 34, stripTop = footTop - 12 - PDF_STRIP_H;
+  var hdr = headerItems_(d, pw), gridTop = hdr.bottom, gridBottom = stripTop - 10, lh = 8 * PDF_LINE;
+  var g = pdfGrid_(d.shapes, cw, gridTop, gridBottom);
+  var n = d.photos.length, count = Math.max(1, Math.ceil(n / g.per)), plans = [], i;
+  for (i = 0; i < count; i++) plans.push({ from: i * g.per, notes: [] });
   var rows = noteRows_(d, hdr.remarksFull, cw);
   if (rows.length) {
-    var onLast = n - (count - 1) * 6, used = Math.ceil(Math.max(0, onLast) / 2);
-    var left = gridBottom - (gridTop + (used ? used * (cellH + PDF_GUTTER) : 0));
-    if (rows.length * lh <= left) {
+    var used = Math.ceil(Math.max(0, n - (count - 1) * g.per) / g.cols);
+    if (rows.length * lh <= gridBottom - (gridTop + used * g.dy)) {
       plans[count - 1].notes = rows;
     } else {
       var per = Math.max(1, Math.floor((gridBottom - gridTop) / lh));
@@ -642,16 +831,17 @@ function layoutPdf_(d, pw, ph) {
   var no = unq_(d.r.report_no), rev = Number(d.r.rev) || 0, hash = cellText_(d.r.content_hash).slice(0, 12);
   return plans.map(function (plan, pi) {
     var page = pi === 0 ? hdr.items : headerItems_(d, pw).items, k;
-    for (k = 0; k < 6 && plan.from + k < n; k++) {
-      var x = M + (k % 2) * (cellW + PDF_GUTTER), y = gridTop + Math.floor(k / 2) * (cellH + PDF_GUTTER);
-      photoCell_(page, d.photos[plan.from + k].p, plan.from + k + 1, x, y, cellW, cellH);
+    for (k = 0; k < g.per && plan.from + k < n; k++) {
+      photoCell_(page, d.photos[plan.from + k].p, plan.from + k + 1,
+        g.x + (k % g.cols) * g.dx, g.y + Math.floor(k / g.cols) * g.dy, g.w, g.h, d.shapes[plan.from + k]);
     }
     if (plan.notes.length) {
       noteItems_(page, plan.notes, M, plan.extra ? gridTop : gridBottom - plan.notes.length * lh, cw);
     }
     signStrip_(page, d, pw, stripTop);
-    textItem_(page, M, footTop, cw, 10, no + ' · Rev ' + rev + ' · Page ' + (pi + 1) + '/' + plans.length + ' · ' + hash, 7,
-      { center: true, color: PDF_GREY });
+    lineItem_(page, M, footTop, 320, 6.5, no + '   Rev ' + rev + '   Content ID ' + hash, { color: PDF_FOOT });
+    lineItem_(page, pw - M - 100, footTop, 100, 7, 'Page ' + (pi + 1) + ' of ' + plans.length,
+      { bold: true, right: true, color: PDF_SUB });
     return page;
   });
 }
@@ -664,7 +854,7 @@ function pdfData_(r, photos) {
   });
   reqProp_('EXEC_URL');
   var url = qrUrl_(r), logos = {};
-  return { r: r, photos: photos, signed: signed, qrUrl: url, sig: {}, qrLoad: memo_(function () { return qrBlob_(url); }),
+  return { r: r, photos: photos, shapes: pdfShapes_(photos), signed: signed, qrUrl: url, sig: {}, qrLoad: memo_(function () { return qrBlob_(url); }),
     logoLoad: function (id) { return logos[id] || (logos[id] = memo_(driveBlob_(id))); }, project: cfg_('pdf_project'),
     contractNo: cfg_('pdf_contract_no'), logoLeft: cfg_('pdf_logo_left'), logoRight: cfg_('pdf_logo_right') };
 }
@@ -677,7 +867,8 @@ function drawText_(slide, it) {
   var t = box.getText();
   t.getTextStyle().setFontFamily(PDF_FONT).setFontSize(it.size).setBold(it.bold).setForegroundColor(it.color || '#000000');
   t.getParagraphStyle().setLineSpacing(100).setSpaceAbove(0).setSpaceBelow(0)
-    .setParagraphAlignment(it.center ? SlidesApp.ParagraphAlignment.CENTER : SlidesApp.ParagraphAlignment.START);
+    .setParagraphAlignment(it.center ? SlidesApp.ParagraphAlignment.CENTER :
+      it.right ? SlidesApp.ParagraphAlignment.END : SlidesApp.ParagraphAlignment.START);
 }
 
 function drawBox_(slide, it) {
@@ -687,19 +878,25 @@ function drawBox_(slide, it) {
   if (it.line === false) {
     s.getBorder().setTransparent();
   } else {
-    s.getBorder().setWeight(0.75);
+    s.getBorder().setWeight(it.weight || 0.75);
     s.getBorder().getLineFill().setSolidFill(it.line || '#888888');
   }
 }
 
-/** Fitted without cropping or stretching, centred in the area. */
+/**
+ * Fitted without cropping or stretching, centred in the area (it.left: at its left
+ * edge, it.top: at its top). it.frame = a border around the picture itself, it.chip = text in its corner.
+ */
 function drawImage_(slide, it) {
   var img = slide.insertImage(it.load());
   var w = img.getWidth(), h = img.getHeight(), s = Math.min(it.w / w, it.h / h);
-  img.setWidth(w * s);
-  img.setHeight(h * s);
-  img.setLeft(it.x + (it.w - w * s) / 2);
-  img.setTop(it.y + (it.h - h * s) / 2);
+  var rect = { x: it.left ? it.x : it.x + (it.w - w * s) / 2, y: it.top ? it.y : it.y + (it.h - h * s) / 2, w: w * s, h: h * s };
+  img.setWidth(rect.w);
+  img.setHeight(rect.h);
+  img.setLeft(rect.x);
+  img.setTop(rect.y);
+  if (it.frame) drawBox_(slide, { x: rect.x, y: rect.y, w: rect.w, h: rect.h, fill: '', line: it.frame, weight: 0.5 });
+  if (it.chip) chipItems_(rect, it.chip).forEach(function (c) { (c.kind === 'box' ? drawBox_ : drawText_)(slide, c); });
 }
 
 /** Draw the report on the copy and save it. A missing photo or signature throws. */
