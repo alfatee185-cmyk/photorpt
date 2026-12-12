@@ -1,43 +1,55 @@
 <!--
   FILE    : ClientQueue.html
   PROJECT : PhotoRpt — HtmlService client
-  REV     : 04
-  DATE    : 12/12/2026 18:00
+  REV     : 05
+  DATE    : 12/12/2026 20:00
   AUTHOR  : tp
   SUMMARY : Img = shrink, stamp and thumbnail a camera picture.
             Queue = IndexedDB upload queue (memory fallback) and uploader.
             A photo leaves the queue only after the server answers ok, or when
             the user removes a failed one. Contract day3-interface REV 01.
-            The upload warning bar at the top of the screen (day7-interface REV 04 G)
+            The upload warning card at the top of the screen (day7-interface REV 05 G, I)
             is drawn here too, and the browser's own question on closing the tab.
   REVISION HISTORY:
   Rev 01 | 07/12/2026 11:00 | Initial creation (T19)
   Rev 02 | 09/12/2026 15:00 | T35: upload bar with progress and the "do not close" warning; replaces the waiting badge and note
   Rev 03 | 12/12/2026 16:00 | T56: the bar says "this page" inside LINE too; queue size drives the LINE banner
   Rev 04 | 12/12/2026 18:00 | T67: upload bar at the top, Thai + English, colour and sign per state; beforeunload while photos wait
+  Rev 05 | 12/12/2026 20:00 | T70: the bar is now a floating card (icon, big count, red when photos are at risk); web font, never waited for
 -->
 <div id="ub" class="ub" hidden>
-  <div class="ub-box">
+  <div class="ub-card">
     <div id="ub-state" class="ub-row" hidden>
-      <span id="ub-sign" class="ub-sign" aria-hidden="true">!</span>
+      <span id="ub-sign" class="ub-ic" aria-hidden="true"><svg class="i-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M12 16V5m0 0l-5 5m5-5l5 5M5 19h14"/></svg><svg class="i-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M3 3l18 18M8.5 15.5a5 5 0 017 0M5 12a10 10 0 014-2.4M19 12a10 10 0 00-5-2.8M12 19h.01"/></svg><svg class="i-warn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M12 8v5m0 3.5h.01M10.3 4.2L2.6 17.5A2 2 0 004.3 20.5h15.4a2 2 0 001.7-3L13.7 4.2a2 2 0 00-3.4 0z"/></svg><svg class="i-ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
       <div class="ub-text">
         <p id="ub-th" class="ub-th" role="status"></p>
         <p id="ub-th2" class="ub-th2"></p>
-        <p class="ub-en"><span id="ub-en" role="status"></span> <span id="ub-en2"></span></p>
       </div>
+      <p class="ub-en"><span id="ub-en" role="status"></span> <span id="ub-en2"></span></p>
+      <span id="ub-count" class="ub-n"><span id="ub-count-done"></span><small id="ub-count-total"></small></span>
     </div>
     <div id="ub-failed" class="ub-row" hidden>
-      <span class="ub-sign" aria-hidden="true">!</span>
+      <span class="ub-ic ic-warn" aria-hidden="true"><svg class="i-warn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M12 8v5m0 3.5h.01M10.3 4.2L2.6 17.5A2 2 0 004.3 20.5h15.4a2 2 0 001.7-3L13.7 4.2a2 2 0 00-3.4 0z"/></svg></span>
       <div class="ub-text" role="status">
-        <p><span id="ub-fail-th" class="ub-th"></span> <span class="ub-th2">กรุณาตรวจสอบ</span></p>
-        <p id="ub-fail-en" class="ub-en"></p>
+        <p id="ub-fail-th" class="ub-th"></p>
+        <p id="ub-fail-th2" class="ub-th2"><span id="ub-fail-keep" class="ub-nw">อย่าปิดหน้านี้</span> <span class="ub-nw">กรุณาตรวจสอบ</span></p>
       </div>
-      <button type="button" id="ub-open" class="btn" hidden>Open</button>
+      <p id="ub-fail-en" class="ub-en" role="status"></p>
+      <button type="button" id="ub-open" class="ub-open" hidden>ตรวจสอบ<small>Open</small></button>
     </div>
+    <div id="ub-track" class="ub-track" role="progressbar" aria-label="Photo upload" aria-valuemin="0"><div id="ub-fill" class="ub-fill"></div></div>
   </div>
-  <div id="ub-track" class="ub-track" role="progressbar" aria-label="Photo upload" aria-valuemin="0"><div id="ub-fill" class="ub-fill"></div></div>
 </div>
 <script>
+/* Added after load: a slow or failed font request must not hold up the app,
+   whose buttons are wired on load. The system font stands in. */
+window.addEventListener('load', function () {
+  var l = document.createElement('link');
+  l.rel = 'stylesheet';
+  l.href = 'https:\/\/fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@500;600;700&display=swap';
+  document.head.appendChild(l);
+});
+
 var Img = (function () {
   var THUMB_PX = 400;
   var THUMB_MAX = 95000;     /* base64 characters */
@@ -328,21 +340,38 @@ var Queue = (function () {
     return out;
   }
 
-  /* ---------- upload bar and listeners ---------- */
+  /* ---------- upload card and listeners ---------- */
   function newBatch() {
     clearTimeout(finished);
     finished = null;
     batch = {};
   }
 
+  /* text may mark places with | : each part then stays unbroken, so no Thai word is cut */
   function line(id, text) {
     var n = document.getElementById(id);
+    var parts = text.split('|');
+    var plain = parts.join('');
+    var span;
+    var i;
     /* unchanged text is left alone, so a screen reader does not repeat it */
-    if (n.textContent !== text) n.textContent = text;
-    n.hidden = !text;
+    if (n.textContent !== plain) {
+      n.textContent = parts.length > 1 ? '' : plain;
+      for (i = 0; parts.length > 1 && i < parts.length; i++) {
+        if (parts[i] === ' ') {
+          n.appendChild(document.createTextNode(' '));
+          continue;
+        }
+        span = document.createElement('span');
+        span.className = 'ub-nw';
+        span.textContent = parts[i];
+        n.appendChild(span);
+      }
+    }
+    n.hidden = !plain;
   }
 
-  /* the room the bar takes is kept free below the page and every overlay */
+  /* the room the card takes (margins and shadow too) is kept free below the page and every overlay */
   function room() {
     var bar = document.getElementById('ub');
     document.documentElement.style.setProperty('--ub', (bar.hidden ? 0 : bar.offsetHeight) + 'px');
@@ -415,37 +444,41 @@ var Queue = (function () {
       return;
     }
     if (!list.length) {
-      th = 'อัปโหลดครบแล้ว ปิดหน้านี้ได้';
+      th = 'อัปโหลดครบแล้ว';
+      th2 = 'ปิดหน้านี้ได้';
       en = 'All photos uploaded. You can close this page.';
       if (!finished) finished = setTimeout(function () { newBatch(); render(); }, DONE_MS);
     } else if (list.length > failed) {
       off = navigator.onLine === false || (backoff && waitErr === 'Offline');
       if (off) {
-        th = 'ไม่มีสัญญาณ อย่าปิดหน้านี้';
-        th2 = 'เหลือ ' + list.length + ' ภาพที่ยังไม่อัปโหลด ถ้าปิดตอนนี้ภาพจะหาย';
+        th = 'ไม่มีสัญญาณ| |อย่าปิดหน้านี้';
+        th2 = 'เหลือ ' + list.length + ' ภาพ|ที่ยังไม่|อัปโหลด| |ถ้าปิดตอนนี้|ภาพจะหาย';
         en = 'No connection. Do not close this page.';
         en2 = list.length + ' photo(s) not uploaded will be lost.';
       } else {
-        th = 'อย่าปิดหน้านี้ ถ้าปิด ภาพที่ยังไม่อัปโหลดจะหาย';
-        th2 = 'กำลังอัปโหลด ' + done + ' จาก ' + total + ' ภาพ';
+        th = 'อย่าปิดหน้านี้';
+        th2 = 'ภาพ|ที่ยังไม่|อัปโหลด|จะหาย';
         en = 'Do not close this page. Photos not uploaded yet will be lost.';
         en2 = 'Uploaded ' + done + ' of ' + total + '.';
       }
     }
     document.getElementById('ub-state').hidden = !th;
-    document.getElementById('ub-sign').textContent = list.length ? '!' : '✓';
+    document.getElementById('ub-sign').className = 'ub-ic ' + (!list.length ? 'ic-ok' : (off ? 'ic-off' : (failed ? 'ic-warn' : 'ic-up')));
     line('ub-th', th);
     line('ub-th2', th2);
     line('ub-en', en);
     line('ub-en2', en2);
+    document.getElementById('ub-count-done').textContent = done;
+    document.getElementById('ub-count-total').textContent = '/' + total;
     document.getElementById('ub-failed').hidden = !failed;
-    line('ub-fail-th', failed ? 'มี ' + failed + ' ภาพอัปโหลดไม่ได้' : '');
-    line('ub-fail-en', failed ? failed + ' photo(s) need attention.' : '');
+    line('ub-fail-th', failed ? 'มี ' + failed + ' ภาพ|อัปโหลด|ไม่ได้' : '');
+    /* with waiting photos the first row has already said not to close */
+    line('ub-fail-en', failed ? failed + ' photo(s) need attention.' + (th ? '' : ' Do not close this page.') : '');
     document.getElementById('ub-open').hidden = !failed;
     document.getElementById('ub-fill').style.width = Math.round(100 * done / total) + '%';
     document.getElementById('ub-track').setAttribute('aria-valuemax', total);
     document.getElementById('ub-track').setAttribute('aria-valuenow', done);
-    bar.className = 'ub ' + (!list.length ? 'done' : (off || failed ? 'bad' : 'wait'));
+    bar.className = 'ub ' + (!list.length ? 'done' : (off || failed ? 'bad' : 'wait')) + (th && failed ? ' both' : '');
     bar.hidden = false;
     room();
   }
@@ -634,6 +667,8 @@ var Queue = (function () {
   window.addEventListener('online', kick);
   window.addEventListener('offline', render);
   window.addEventListener('resize', room);
+  /* wrapped text, a late font or a turned phone change the card's height */
+  if (window.ResizeObserver) new window.ResizeObserver(room).observe(document.getElementById('ub'));
   window.addEventListener('load', function () {
     document.getElementById('ub-open').onclick = openFailed;
     document.getElementById('login-line').addEventListener('click', leavingForLogin);

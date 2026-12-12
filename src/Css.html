@@ -1,8 +1,8 @@
 <!--
   FILE    : Css.html
   PROJECT : PhotoRpt — HtmlService client
-  REV     : 11
-  DATE    : 12/12/2026 18:00
+  REV     : 13
+  DATE    : 12/12/2026 22:00
   AUTHOR  : tp
   SUMMARY : Phone-first styles. Tap targets 48px. Works from 320px to desktop.
   REVISION HISTORY:
@@ -17,6 +17,8 @@
   Rev 09 | 09/12/2026 15:00 | T35: upload bar; modals end above it
   Rev 10 | 12/12/2026 16:00 | T56: banner inside LINE, not in the print view or on paper
   Rev 11 | 12/12/2026 18:00 | T67: upload bar at the top with strong state colours; notice above Capture
+  Rev 12 | 12/12/2026 20:00 | T70: upload card, capture notice and Capture button (design mockup v0.1); header navy
+  Rev 13 | 12/12/2026 22:00 | T71: softer red (contract day7 J): white card with red accents, pale red capture notice
 -->
 <style>
   * { box-sizing: border-box; }
@@ -28,7 +30,7 @@
     color: #17212b;
     background: #f3f5f7;
   }
-  .topbar { background: #12395b; color: #fff; font-weight: 700; padding: 12px 16px; }
+  .topbar { background: #0f2742; color: #fff; font-weight: 700; padding: 12px 16px; }
   .view { max-width: 560px; margin: 0 auto; padding: 16px; }
   h1 { font-size: 1.35rem; margin: 0 0 12px; }
   h2 { font-size: 1.05rem; margin: 0 0 8px; }
@@ -170,35 +172,72 @@
   /* z-index keeps the map's own layers under the banner and the modals */
   .map { position: relative; z-index: 0; height: 260px; margin: 0 0 12px; border: 1px solid #d8dee4; border-radius: 10px; overflow: hidden; }
   .leaflet-marker-icon.pin { display: flex; align-items: center; justify-content: center; background: #12395b; color: #fff; border: 2px solid #fff; border-radius: 50%; font-weight: 700; font-size: .85rem; }
-  /* upload bar at the top: --ub is its height, set by ClientQueue */
+  /* upload card at the top, on the header's navy: --ub is the height of .ub, set by ClientQueue */
   html { scroll-padding-top: var(--ub, 0px); }
   body { padding-top: var(--ub, 0px); }
-  .ub { position: fixed; top: 0; right: 0; left: 0; z-index: 30; padding-top: env(safe-area-inset-top, 0px); line-height: 1.35; background: #ffb300; color: #111; box-shadow: 0 2px 6px rgba(0,0,0,.35); }
-  .ub.bad { background: #b00020; color: #fff; }
-  .ub.done { background: #0b6b2d; color: #fff; }
-  .ub-box { max-width: 560px; margin: 0 auto; padding: 4px 10px; }
-  .ub-row { display: flex; align-items: center; }
-  /* both at once: one sign and a divider, to stay near a quarter of a small screen */
-  .ub-row:not([hidden]) + .ub-row { margin-top: 3px; padding-top: 3px; border-top: 1px solid rgba(255,255,255,.5); }
-  .ub-row:not([hidden]) + .ub-row .ub-sign { display: none; }
-  .ub-sign { flex: 0 0 24px; width: 24px; height: 24px; margin-right: 8px; border-radius: 50%; background: #111; color: #ffb300; font-weight: 700; font-size: 1.1rem; line-height: 24px; text-align: center; }
-  .ub.bad .ub-sign { background: #fff; color: #b00020; }
-  .ub.done .ub-sign { background: #fff; color: #0b6b2d; }
-  .ub-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-  .ub-text p { margin: 0; }
-  .ub-th { font-size: 1.1rem; font-weight: 700; text-wrap: balance; }
-  .ub-th2 { font-size: .95rem; font-weight: 600; }
-  .ub-en { font-size: .8rem; }
-  .ub .btn { flex: 0 0 auto; width: auto; margin: 0 0 0 8px; padding: 8px 12px; }
-  .ub-track { height: 6px; background: rgba(0,0,0,.2); }
-  .ub-fill { height: 6px; width: 0; background: #111; }
-  .ub.bad .ub-fill, .ub.done .ub-fill { background: #fff; }
-  .ub.bad .ub-track, .ub.done .ub-track { background: rgba(255,255,255,.3); }
+  .ub, .cp-warn, .cp-cap { font-family: "IBM Plex Sans Thai", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; }
+  .ub { position: fixed; top: 0; right: 0; left: 0; z-index: 30; padding: 8px 12px 12px; padding-top: calc(8px + env(safe-area-inset-top, 0px)); background: #0f2742; animation: ub-fade .25s ease-out; }
+  @keyframes ub-fade { from { opacity: 0; } to { opacity: 1; } }
+  .ub-card { max-width: 536px; margin: 0 auto; overflow: hidden; border-radius: 18px; background: #fff; color: #1f2937; box-shadow: 0 1px 2px rgba(0,0,0,.2), 0 10px 20px -8px rgba(0,0,0,.55); }
+  .ub-row { display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; grid-template-areas: "ic th n" "ic en n"; grid-column-gap: 13px; align-content: center; align-items: center; padding: 12px 14px; }
+  .ub p { margin: 0; }
+  .ub-ic, .cp-ic { display: grid; place-items: center; box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 5px 12px -3px rgba(0,0,0,.35); color: #fff; background: #c2570c; background: linear-gradient(145deg, #f59e0b, #c2570c); }
+  .ub-ic { grid-area: ic; width: 46px; height: 46px; border-radius: 14px; }
+  .ub-ic svg { display: none; width: 25px; height: 25px; }
+  .ic-up .i-up, .ic-off .i-off, .ic-warn .i-warn, .ic-ok .i-ok { display: block; }
+  .ub.done .ub-ic { background: #0b7a4b; background: linear-gradient(145deg, #22a565, #0b7a4b); }
+  .ub.bad .ub-ic { background: #a30d1d; background: linear-gradient(145deg, #ef4444, #a30d1d); }
+  .ub-text { grid-area: th; min-width: 0; overflow-wrap: break-word; }
+  .ub-nw { white-space: nowrap; }
+  .ub-th { font-size: 18px; font-weight: 700; line-height: 1.35; color: #9a3e06; text-wrap: balance; }
+  .ub.done .ub-th { color: #0b6b41; }
+  .ub.bad .ub-th { color: #a30d1d; }
+  .ub-th2 { font-size: 14.5px; font-weight: 500; line-height: 1.4; }
+  .ub-en { grid-area: en; align-self: start; margin-top: 2px; font-size: 12.5px; font-weight: 500; line-height: 1.35; color: #526071; }
+  .ub-n { grid-area: n; font-size: 26px; font-weight: 700; color: #0f2742; white-space: nowrap; }
+  .ub-n small { font-size: 15px; color: #64748b; }
+  .ub-open { grid-area: n; min-width: 64px; min-height: 48px; padding: 6px 10px; border: 0; border-radius: 12px; background: #a30d1d; color: #fff; font: inherit; font-size: 14px; font-weight: 700; line-height: 1.25; cursor: pointer; touch-action: manipulation; }
+  .ub-open small { display: block; font-size: 12px; font-weight: 600; }
+  /* waiting and failed together: one card, one icon, a divider */
+  .ub.both .ub-row { grid-template-areas: "ic th n" "en en en"; padding-top: 6px; padding-bottom: 6px; }
+  .ub.both .ub-th { font-size: 16px; line-height: 1.3; }
+  .ub.both .ub-th2 { font-size: 13.5px; line-height: 1.3; }
+  .ub.both .ub-en { margin-top: 1px; font-size: 12px; line-height: 1.25; }
+  .ub.both #ub-fail-keep { display: none; }
+  .ub.both #ub-failed { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "th n" "en n"; padding-top: 5px; border-top: 1px solid #e5eaf0; }
+  .ub.both #ub-failed .ub-ic { display: none; }
+  .ub-track { height: 7px; background: #e5eaf0; }
+  .ub-fill { height: 7px; width: 0; border-radius: 0 7px 7px 0; background: #d97706; }
+  .ub.bad .ub-fill { background: #a30d1d; background: linear-gradient(145deg, #ef4444, #a30d1d); }
+  .ub.done .ub-track { display: none; }
   /* notice above the Capture button */
-  .cp-warn { background: #ffb300; color: #111; border-radius: 8px; padding: 10px 12px; margin: 0 0 10px; }
-  .cp-warn.bad { background: #b00020; color: #fff; }
-  .cp-warn strong { display: block; font-size: 1.05rem; }
-  .cp-warn span { display: block; font-size: .85rem; }
+  .cp-warn { display: flex; align-items: center; margin: 0 0 12px; padding: 13px; border: 1px solid #f3cf8a; border-radius: 16px; background: #fff8e9; color: #1f2937; line-height: 1.4; }
+  .cp-ic { flex: 0 0 40px; width: 40px; height: 40px; margin-right: 13px; border-radius: 12px; }
+  .cp-ic svg { width: 23px; height: 23px; }
+  .cp-ic .i-off, .cp-warn.bad .i-cam { display: none; }
+  .cp-warn.bad .i-off { display: block; }
+  .cp-text { flex: 1; min-width: 0; overflow-wrap: break-word; }
+  .cp-warn strong { display: block; font-size: 16px; font-weight: 700; color: #9a3e06; text-wrap: balance; }
+  #cp-warn-th2 { display: block; font-size: 14px; font-weight: 500; }
+  #cp-warn-en { display: block; margin-top: 2px; font-size: 12.5px; font-weight: 500; color: #526071; }
+  .cp-warn.bad { border-color: #f2a9b0; background: #fff0f1; }
+  .cp-warn.bad strong { color: #a30d1d; }
+  .cp-warn.bad .cp-ic { background: #a30d1d; background: linear-gradient(145deg, #ef4444, #a30d1d); }
+  .btn.cp-cap { min-height: 56px; border: 0; border-radius: 16px; font-size: 18px; background: #0f2742; background: linear-gradient(180deg, #1b4470, #0f2742); box-shadow: 0 10px 20px -8px rgba(15,39,66,.7); }
+  /* narrow phones: the English line takes the whole width of the card */
+  @media (max-width: 359px) {
+    .ub { padding-left: 10px; padding-right: 10px; }
+    .ub-row { grid-template-columns: 36px minmax(0, 1fr) auto; grid-template-areas: "ic th n" "en en en"; grid-column-gap: 9px; padding: 10px 11px; }
+    .ub-ic { width: 36px; height: 36px; border-radius: 11px; }
+    .ub-ic svg { width: 21px; height: 21px; }
+    .ub-n { font-size: 22px; }
+    .ub-n small { font-size: 13px; }
+    .ub-en { margin-top: 3px; }
+    .ub.both #ub-failed { grid-template-areas: "th n" "en en"; }
+    .cp-warn { padding: 11px; }
+    .cp-ic { margin-right: 10px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .ub { animation: none; } }
   /* opening a report from under a signature or a print view would lose it */
   html.modal-open #ub-open { display: none; }
   @media print {

@@ -1,8 +1,8 @@
 <!--
   FILE    : ClientCapture.html
   PROJECT : PhotoRpt — HtmlService client
-  REV     : 04
-  DATE    : 12/12/2026 18:00
+  REV     : 05
+  DATE    : 12/12/2026 20:00
   AUTHOR  : tp
   SUMMARY : Capture view: native camera input (phone / tablet only), GPS watch,
             preview + caption, then stamp and queue. Contract day3-interface REV 01.
@@ -11,6 +11,7 @@
   Rev 02 | 07/12/2026 11:45 | T20: count no longer deferred
   Rev 03 | 09/12/2026 15:00 | T35: waiting note replaced by the upload bar
   Rev 04 | 12/12/2026 18:00 | T67: fixed signal notice above Capture, red while offline
+  Rev 05 | 12/12/2026 20:00 | T70: notice with a camera icon, Thai headline + detail; new look of Capture
 -->
 <section id="view-capture" class="view" hidden>
   <button type="button" id="cp-back" class="btn btn-quiet">&larr; Report</button>
@@ -22,8 +23,11 @@
     <p id="cp-msg" class="success" role="status" hidden></p>
     <p id="cp-err" class="err" role="alert" hidden></p>
     <div id="cp-pick">
-      <p id="cp-warn" class="cp-warn" role="status"><strong id="cp-warn-th"></strong><span id="cp-warn-en"></span></p>
-      <button type="button" id="cp-capture" class="btn btn-primary">Capture</button>
+      <div id="cp-warn" class="cp-warn" role="status">
+        <span class="cp-ic" aria-hidden="true"><svg class="i-cam" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M4 8h3l1.5-2.5h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.2"/></svg><svg class="i-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M3 3l18 18M8.5 15.5a5 5 0 017 0M5 12a10 10 0 014-2.4M19 12a10 10 0 00-5-2.8M12 19h.01"/></svg></span>
+        <div class="cp-text"><strong id="cp-warn-th"></strong><span id="cp-warn-th2"></span><span id="cp-warn-en"></span></div>
+      </div>
+      <button type="button" id="cp-capture" class="btn btn-primary cp-cap">Capture</button>
       <p id="cp-full" class="notice" hidden>Photo limit reached for this report.</p>
       <div id="cp-input-box"></div>
     </div>
@@ -96,7 +100,9 @@ var Capture = (function () {
 
   function renderSignal() {
     var off = navigator.onLine === false;
-    el('cp-warn-th').textContent = off ? 'ตอนนี้ไม่มีสัญญาณ ยังไม่ควรถ่ายภาพ' : 'ถ่ายภาพเฉพาะจุดที่มีสัญญาณ และรอให้อัปโหลดครบก่อนปิดหน้านี้';
+    el('cp-warn-th').textContent = off ? 'ตอนนี้ไม่มีสัญญาณ ยังไม่ควรถ่ายภาพ' : 'ถ่ายภาพเฉพาะจุดที่มีสัญญาณ';
+    el('cp-warn-th2').textContent = off ? '' : 'รอให้อัปโหลดครบก่อนปิดหน้านี้';
+    el('cp-warn-th2').hidden = off;
     el('cp-warn-en').textContent = off ? 'No connection now. It is better not to take photos yet.' : 'Take photos only where there is signal. Wait until all are uploaded before you close this page.';
     el('cp-warn').className = off ? 'cp-warn bad' : 'cp-warn';
   }
