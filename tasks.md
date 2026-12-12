@@ -84,3 +84,16 @@ Contract: `docs/contracts/day5-interface.md`. Spec v0.7, plan v0.6.
 | T36 | back | TestTools.gs: one account plays every role (contract REV 04) | src/*.gs | [x] qa PASS (offline), live @8 |
 | T37 | qa | Tests + review T35, T36; one-account steps in the Day 4 + Day 5 checklists | tests/*, docs/qa/* | [x] 321 backend + 341 client; PASS T35, T36; checklist = one-person run |
 | T38 | main | Push, pinned deploy, ping | — | [x] deployed @8, ping + 28 live checks OK |
+
+## Day 6 — Sat 12 Dec 2026 (session 08)
+
+Contract: `docs/contracts/day6-interface.md` REV 01.
+
+| ID | Owner | Task | Files | Status |
+|---|---|---|---|---|
+| T39 | main | Day 6 contract | docs/contracts/day6-interface.md, tasks.md | [x] |
+| T40 | back | Edit code LINE first + backup-mail subject + `sent_by`; `mailFooter_` on every email (contract A, B) | src/*.gs | [ ] |
+| T41 | front | Code-sent panel with channel per name (contract C) | src/ClientSign.html | [ ] |
+| T42 | front | 1-page quick guide, Thai (contract D) | docs/guide/quick-guide-v0.1.md | [ ] after T41 |
+| T43 | qa | Tests from the contract; review T40–T42 | tests/*, docs/qa/* | [ ] |
+| T44 | main | Push, pinned deploy @9, ping | — | [ ] after T43 PASS |
