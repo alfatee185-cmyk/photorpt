@@ -1,8 +1,8 @@
 <!--
   FILE    : ClientApp.html
   PROJECT : PhotoRpt — HtmlService client
-  REV     : 11
-  DATE    : 12/12/2026 16:00
+  REV     : 12
+  DATE    : 12/12/2026 23:00
   AUTHOR  : tp
   SUMMARY : Boot sequence, view switching, Login / Register / Waiting / Not approved / Home.
             Ui = small DOM and form helpers shared by the other client partials.
@@ -18,6 +18,7 @@
   Rev 09 | 09/12/2026 10:00 | T32: Home [Watchers] for ADMIN
   Rev 10 | 09/12/2026 15:00 | T35: upload bar redrawn on every view change; Home badge handler removed
   Rev 11 | 12/12/2026 16:00 | T56: banner inside LINE: Open in browser link and waiting-photos line
+  Rev 12 | 12/12/2026 23:00 | T72: no more buttons for the device tests
 -->
 <script>
 var Ui = (function () {
@@ -513,8 +514,6 @@ var App = (function () {
     el('home-users').onclick = function () { Banner.hide(); Admin.openUsers(); };
     el('home-companies').onclick = function () { Banner.hide(); Admin.openCompanies(); };
     el('home-watchers').onclick = function () { Banner.hide(); Admin.openWatchers(); };
-    onClickAll('.open-s1', function () { Spikes.openS1(); });
-    onClickAll('.open-s7', function () { Spikes.openS7(); });
     document.addEventListener('visibilitychange', checkLinkAge);
     window.addEventListener('pageshow', checkLinkAge);
     setInterval(refreshLinks, LOGIN_REFRESH_MS);

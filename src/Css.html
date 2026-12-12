@@ -1,8 +1,8 @@
 <!--
   FILE    : Css.html
   PROJECT : PhotoRpt — HtmlService client
-  REV     : 13
-  DATE    : 12/12/2026 22:00
+  REV     : 16
+  DATE    : 12/12/2026 23:45
   AUTHOR  : tp
   SUMMARY : Phone-first styles. Tap targets 48px. Works from 320px to desktop.
   REVISION HISTORY:
@@ -19,6 +19,9 @@
   Rev 11 | 12/12/2026 18:00 | T67: upload bar at the top with strong state colours; notice above Capture
   Rev 12 | 12/12/2026 20:00 | T70: upload card, capture notice and Capture button (design mockup v0.1); header navy
   Rev 13 | 12/12/2026 22:00 | T71: softer red (contract day7 J): white card with red accents, pale red capture notice
+  Rev 14 | 12/12/2026 23:00 | T72: wide views share one left and right edge; report filters on one row from 720px
+  Rev 15 | 12/12/2026 23:30 | T72: from 720px single buttons on wide views are as wide as their text, not stretched; Add watcher form at most 528px
+  Rev 16 | 12/12/2026 23:45 | T72: below 720px the 528px limit of wide views is back (qa)
 -->
 <style>
   * { box-sizing: border-box; }
@@ -125,8 +128,17 @@
   .btn-danger { border-color: #b3261e; color: #b3261e; }
   .btn-danger.armed { background: #b3261e; color: #fff; }
   .success { background: #dcf3e3; border: 1px solid #8fcba3; border-radius: 8px; padding: 10px 12px; overflow-wrap: anywhere; }
-  .tests { margin-top: 28px; border-top: 1px solid #d8dee4; }
-  .view.wide > .btn, .view.wide > .notice, .view.wide > form { max-width: 528px; }
+  /* wide views: filters, notices, cards and lists run the full width; a single button and the Add watcher form do not */
+  #wa-form { max-width: 528px; }
+  /* below 720px the narrow limit stays, as before */
+  @media (max-width: 719.98px) {
+    .view.wide > .btn, .view.wide > .notice, .view.wide > form { max-width: 528px; }
+  }
+  @media (min-width: 720px) {
+    #rl-form { display: grid; grid-template-columns: 240px minmax(0, 1fr) 140px; grid-column-gap: 12px; align-items: end; }
+    #rl-form .field, #rl-form .btn { margin: 0 0 14px; }
+    .view.wide > .btn, .view.wide > .notice > .btn, #wa-form > .btn { width: auto; min-width: 120px; }
+  }
   button.report-card { display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch; width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; }
   .report-card .line { display: block; margin: 0 0 4px; overflow-wrap: anywhere; }
   #rd-card dd { white-space: pre-wrap; }

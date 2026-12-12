@@ -1,8 +1,8 @@
 <!--
   FILE    : App.html
   PROJECT : PhotoRpt — HtmlService client
-  REV     : 13
-  DATE    : 12/12/2026 18:00
+  REV     : 14
+  DATE    : 12/12/2026 23:00
   AUTHOR  : tp
   SUMMARY : App shell: BOOT object, error banner, Loading / Login / Register /
             Waiting / Not approved / Home views, pulls in Css + client partials.
@@ -23,6 +23,7 @@
   Rev 11 | 09/12/2026 15:00 | T35: Home badge and note replaced by the upload bar (ClientQueue)
   Rev 12 | 12/12/2026 16:00 | T56: banner inside LINE (contract day7 B)
   Rev 13 | 12/12/2026 18:00 | T67: the waiting-photos line of the LINE banner in Thai + English
+  Rev 14 | 12/12/2026 23:00 | T72: device test buttons removed from every view (contract day7 K)
 -->
 <!DOCTYPE html>
 <html lang="en">
@@ -56,9 +57,6 @@
     <p id="login-msg" class="notice" hidden></p>
     <a id="login-line" class="btn btn-line disabled" target="_top" aria-disabled="true">Log in with LINE</a>
     <button type="button" id="login-retry" class="btn btn-quiet" hidden>Reload login button</button>
-    <p class="muted">Device tests</p>
-    <button type="button" class="btn open-s1">Spike S1: camera + GPS</button>
-    <button type="button" class="btn open-s7">Spike S7: storage</button>
   </section>
 
   <section id="view-register" class="view" hidden>
@@ -101,9 +99,6 @@
       <button type="submit" id="reg-submit" class="btn btn-primary">Submit</button>
     </form>
     <button type="button" id="reg-logout" class="btn btn-quiet">Log out</button>
-    <p class="muted">Device tests</p>
-    <button type="button" class="btn open-s1">Spike S1: camera + GPS</button>
-    <button type="button" class="btn open-s7">Spike S7: storage</button>
   </section>
 
   <section id="view-waiting" class="view" hidden>
@@ -112,9 +107,6 @@
     <button type="button" id="waiting-check" class="btn btn-primary">Check again</button>
     <button type="button" id="waiting-edit" class="btn">Edit</button>
     <button type="button" id="waiting-logout" class="btn btn-quiet">Log out</button>
-    <p class="muted">Device tests</p>
-    <button type="button" class="btn open-s1">Spike S1: camera + GPS</button>
-    <button type="button" class="btn open-s7">Spike S7: storage</button>
   </section>
 
   <section id="view-rejected" class="view" hidden>
@@ -136,11 +128,6 @@
     <button type="button" id="home-tosign" class="btn btn-primary" hidden>To sign</button>
     <button type="button" id="home-reports" class="btn btn-primary">Reports</button>
     <button type="button" id="home-logout" class="btn btn-quiet">Log out</button>
-    <div id="home-tests" class="tests">
-      <p class="muted">Device tests</p>
-      <button type="button" class="btn open-s1">Spike S1: camera + GPS</button>
-      <button type="button" class="btn open-s7">Spike S7: storage</button>
-    </div>
   </section>
 </main>
 
